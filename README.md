@@ -62,7 +62,8 @@ stellar contract build
 
 cd web
 npm install
-npm run deploy:testnet      # makes test accounts, deploys, and writes .env.local
+npm run keys                # makes funded test accounts and writes .env.local
+npm run deploy:testnet      # a test dollar and a fresh contract
 npm run seed                # the broker's first report
 npm run smoke               # one purchase and the refusals, on the test network
 npm run dev

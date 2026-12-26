@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "keys": "tsx scripts/keys.ts",
     "deploy:testnet": "tsx scripts/deploy.ts",
     "seed": "tsx scripts/seed.ts",
     "learn": "tsx scripts/learn.ts",

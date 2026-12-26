@@ -1,4 +1,10 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+} from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Person } from "./people";
 import { appKey, type Usage } from "./usage";
@@ -33,21 +39,36 @@ export function receiptFor(day: Buffer, units: number): Buffer {
 export const evidenceFingerprint = (evidence: unknown): Buffer =>
   createHash("sha256").update(JSON.stringify(evidence)).digest();
 
-/** Text the browser holds for us and can't alter. */
-export function seal(value: unknown): string {
-  const body = Buffer.from(JSON.stringify(value)).toString("base64url");
-  const mac = createHmac("sha256", secret()).update(`seal:${body}`).digest("base64url");
-  return `${body}.${mac}`;
+/** What a note for one person is kept under. */
+export const noteFingerprint = (member: string, about: string): Buffer =>
+  createHmac("sha256", secret()).update(`note:${member}:${about}`).digest();
+
+/** Locked with AES, so whoever carries it can't read it or change it. */
+export function lock(value: unknown): Buffer {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", sealKey(), nonce);
+  const body = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), body]);
 }
 
-export function unseal<T>(sealed: string | undefined): T | null {
-  const [body, mac] = (sealed ?? "").split(".");
-  if (!body || !mac) return null;
-  const expected = createHmac("sha256", secret()).update(`seal:${body}`).digest();
-  const given = Buffer.from(mac, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  return JSON.parse(Buffer.from(body, "base64url").toString()) as T;
+export function unlock<T>(locked: Uint8Array): T | null {
+  try {
+    const cipher = createDecipheriv("aes-256-gcm", sealKey(), locked.subarray(0, 12), {
+      authTagLength: 16,
+    });
+    cipher.setAuthTag(locked.subarray(12, 28));
+    const body = Buffer.concat([cipher.update(locked.subarray(28)), cipher.final()]);
+    return JSON.parse(body.toString()) as T;
+  } catch {
+    return null;
+  }
 }
+
+const sealKey = () => createHmac("sha256", secret()).update("seal").digest();
+
+/** The same, as text for a browser or a device to hold. */
+export const seal = (value: unknown): string => lock(value).toString("base64url");
+export const unseal = <T>(sealed = ""): T | null => unlock<T>(Buffer.from(sealed, "base64url"));
 
 /**
  * A family member's key in this demo, worked out from a secret so it needn't be

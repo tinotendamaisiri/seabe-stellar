@@ -8,6 +8,7 @@ import { PEOPLE, type Person } from "@/lib/people";
 import { phone } from "@/lib/phone";
 import { amountOf, localToday, type Usage } from "@/lib/usage";
 import { type Held, hold, later, loadHeld, saveHeld } from "@/lib/waiting";
+import { DayPanel } from "./DayPanel";
 import { MemberLimit } from "./MemberLimit";
 import { PhonePanel } from "./PhonePanel";
 import { Sources } from "./Sources";
@@ -15,8 +16,8 @@ import { type Answer, Steps } from "./Steps";
 
 type Props = { family: Family; onChange: (family: Family) => void; onRestart: () => void };
 
-/** A transfer in progress, kept so that a reload doesn't lose sight of it. */
-const TRANSFER = "seabe-transfer";
+/** Transfers in progress, kept so that a reload doesn't lose sight of them. */
+const TRANSFERS = "seabe-transfers";
 const POLL_MS = 4000;
 const GIVE_UP_MS = 15 * 60_000;
 
@@ -48,6 +49,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [version, setVersion] = useState(0);
   const [held, setHeld] = useState<Held[]>([]);
   const trail = useRef<HTMLElement>(null);
 
@@ -74,14 +76,14 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     setSteps(before);
     trail.current?.scrollIntoView({ block: "nearest" });
     try {
-      let transfer = "";
+      const transfers: string[] = [];
       for await (const step of readSteps(url, body)) {
         add(step);
-        if ("transfer" in step) transfer = step.transfer;
+        if ("transfer" in step) transfers.push(step.transfer);
         if (step.type === "waiting") keep(hold(loadHeld(family.planId), step));
         else if (order) keep(loadHeld(family.planId).filter((h) => h.order !== order));
       }
-      if (transfer) await waitFor(transfer, add);
+      await waitFor(transfers, add);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -90,38 +92,41 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     return all;
   }
 
-  /** Follows dollars until they land, and on to the next transfer if there is one. */
-  async function waitFor(first: string, add: (step: Step) => void) {
-    let transfer = first;
-    localStorage.setItem(TRANSFER, transfer);
-    let started = Date.now();
-    while (transfer) {
-      if (Date.now() - started > GIVE_UP_MS) {
+  /** Follows dollars until they land, and each on to its next transfer if there is one. */
+  async function waitFor(first: string[], add: (step: Step) => void) {
+    let moving = first;
+    let lastNews = Date.now();
+    localStorage.setItem(TRANSFERS, JSON.stringify(moving));
+    while (moving.length > 0) {
+      if (Date.now() - lastNews > GIVE_UP_MS) {
         throw new Error("The dollars are taking a long time. Reload the page later to check again.");
       }
       await new Promise((r) => setTimeout(r, POLL_MS));
-      let next: string | undefined;
-      for await (const step of readSteps("/api/arrive", { transfer })) {
-        next = "transfer" in step ? step.transfer : (next ?? "");
-        add(step);
+      for (const transfer of moving) {
+        const steps: Step[] = [];
+        for await (const step of readSteps("/api/arrive", { transfer })) {
+          steps.push(step);
+          add(step);
+        }
+        if (steps.length === 0) continue; // still on its way
+        const next = steps.flatMap((step) => ("transfer" in step ? step.transfer : []));
+        moving = [...moving.filter((t) => t !== transfer), ...next];
+        lastNews = Date.now();
+        localStorage.setItem(TRANSFERS, JSON.stringify(moving));
+        await refresh();
       }
-      if (next === undefined) continue; // still on its way
-      transfer = next;
-      started = Date.now();
-      localStorage.setItem(TRANSFER, transfer);
-      await refresh();
     }
-    localStorage.removeItem(TRANSFER);
+    localStorage.removeItem(TRANSFERS);
   }
 
   useEffect(() => {
-    const transfer = localStorage.getItem(TRANSFER);
-    if (!transfer) return;
+    const transfers = JSON.parse(localStorage.getItem(TRANSFERS) ?? "[]");
+    if (transfers.length === 0) return;
     setBusy(true);
-    waitFor(transfer, (step) => setSteps((all) => [...all, step]))
+    waitFor(transfers, (step) => setSteps((all) => [...all, step]))
       .then(refresh)
       .catch((e: Error) => {
-        localStorage.removeItem(TRANSFER);
+        localStorage.removeItem(TRANSFERS);
         setError(e.message);
       })
       .finally(() => setBusy(false));
@@ -145,22 +150,15 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
   }, [held, busy]);
 
   /** One after another, because each may need dollars from the other blockchain. */
-  async function use(usages: (Usage & { when?: string })[]) {
+  async function use(usages: Usage[]) {
     let before: Step[] = [];
-    const who = { person, today: localToday() };
-    for (const { app, storeId, kind, units, date, when } of usages) {
-      if (when) {
-        const body = { ...who, date, apps: [{ app, storeId, minutes: when }], invest: true };
-        before = await follow("/api/minutes", body, before);
-      } else if (kind === "TOKENS" && storeId) {
-        const tools = [{ app, storeId, units }];
-        const body = { ...who, date, source: "screen", tools, invest: true };
-        before = await follow("/api/tokens", body, before);
-      } else {
-        before = await follow("/api/usage", { ...who, usage: { app, kind, units, date } }, before);
-      }
+    for (const { app, kind, units, date } of usages) {
+      const body = { person, today: localToday(), usage: { app, kind, units, date } };
+      before = await follow("/api/usage", body, before);
     }
   }
+
+  const close = (date: string) => void follow("/api/day", { person, today: localToday(), date }, []);
 
   const answer = (pending: string, answer: Answer) =>
     void follow(
@@ -288,9 +286,9 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
         )}
       </aside>
 
-      {phone() ? (
-        <PhonePanel planId={family.planId} busy={busy} onUse={(usages) => void use(usages)} />
-      ) : (
+      {phone() && <PhonePanel onReported={() => setVersion((n) => n + 1)} />}
+      <DayPanel {...{ planId: family.planId, person, busy, version }} onClose={close} />
+      {!phone() && (
         <Sources
           person={person}
           canChoose={!family.me}

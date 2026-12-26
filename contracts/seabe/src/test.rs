@@ -799,16 +799,45 @@ fn a_channel_pays_only_what_was_signed_and_only_its_own_plan() {
 }
 
 #[test]
-fn devices_report_totals_that_only_go_up() {
+fn devices_report_a_day_together() {
     let s = setup();
-    let day = s.hash(1);
     let [phone, computer] = [symbol_short!("PHONE"), symbol_short!("COMPUTER")];
-    s.app.report_usage(&day, &phone, &3_000);
-    s.app.report_usage(&day, &computer, &50_000);
-    let now = s.app.report_usage(&day, &phone, &2_000);
-    assert_eq!(now, map![&s.env, (phone, 3_000), (computer, 50_000)]);
-    assert_eq!(s.app.get_reported(&day), now);
-    assert_eq!(s.app.get_reported(&s.hash(2)).len(), 0);
+    let [time, count, about] = [s.hash(1), s.hash(2), s.hash(3)];
+    let report = |source: &Symbol, bits: &[usize], units: u64| {
+        let mut all = [0u8; 180];
+        for bit in bits {
+            all[bit / 8] |= 1 << (bit % 8);
+        }
+        let seen = BytesN::from_array(&s.env, &all);
+        let day = time.clone();
+        s.app.report(
+            source,
+            &vec![&s.env, Minutes { day, seen }],
+            &vec![
+                &s.env,
+                Tokens {
+                    day: count.clone(),
+                    units,
+                },
+            ],
+            &Note {
+                about: about.clone(),
+                sealed: Bytes::from_slice(&s.env, b"sealed"),
+            },
+        );
+    };
+    report(&phone, &[0, 600, 601], 3_000);
+    assert_eq!(s.app.get_minutes(&time), 3);
+    // The computer saw 601 as well, and one minute of its own.
+    report(&computer, &[601, 1439], 50_000);
+    assert_eq!(s.app.get_minutes(&time), 4);
+    // An older report changes nothing.
+    report(&phone, &[600], 2_000);
+    assert_eq!(s.app.get_minutes(&time), 4);
+    let tokens = map![&s.env, (phone, 3_000), (computer, 50_000)];
+    assert_eq!(s.app.get_reported(&count), tokens);
+    assert_eq!(s.app.get_note(&about).unwrap().len(), 6);
+    assert_eq!(s.app.get_minutes(&s.hash(9)), 0);
 }
 
 #[test]
@@ -829,19 +858,15 @@ fn only_a_member_can_pick_the_share_for_an_app() {
 }
 
 #[test]
-fn a_minute_on_two_devices_counts_once() {
+fn an_app_is_learned_once_for_every_family() {
     let s = setup();
-    let day = s.hash(1);
-    let minutes = |bits: &[usize]| {
-        let mut all = [0u8; 180];
-        for bit in bits {
-            all[bit / 8] |= 1 << (bit % 8);
-        }
-        BytesN::from_array(&s.env, &all)
-    };
-    assert_eq!(s.app.report_minutes(&day, &minutes(&[0, 600, 601])), 3);
-    // The computer saw 601 as well, and one minute of its own.
-    assert_eq!(s.app.report_minutes(&day, &minutes(&[601, 1439])), 4);
-    assert_eq!(s.app.report_minutes(&day, &minutes(&[600])), 4);
-    assert_eq!(s.app.report_minutes(&s.hash(2), &minutes(&[5])), 1);
+    let app = s.hash(7);
+    assert_eq!(s.app.get_known(&app), None);
+    let first = Bytes::from_slice(&s.env, b"{}");
+    s.app.learn(&app, &first);
+    assert_eq!(s.app.get_known(&app), Some(first));
+    // Companies get sold, so a later look replaces it.
+    let later = Bytes::from_slice(&s.env, b"{\"owner\":\"x\"}");
+    s.app.learn(&app, &later);
+    assert_eq!(s.app.get_known(&app), Some(later));
 }

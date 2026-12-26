@@ -54,8 +54,8 @@ function Detail({
     case "counted":
       return (
         <h3>
-          {PEOPLE[step.person]}: {amountOf(step)} with {step.company}
-          {dayName(step.date)}, all devices together
+          Counted {PEOPLE[step.person]}’s time and tokens with {step.companies.join(", ")}
+          {dayName(step.date)}
         </h3>
       );
     case "collected":
@@ -170,47 +170,24 @@ function dayName(date: string) {
   return date === addDays(today, -1) ? " yesterday" : ` on ${date}`;
 }
 
-const VERDICT: Record<Investigation["verdict"], string> = {
-  listed: "Found the owner",
-  private: "Found the owner, and it doesn’t sell shares to the public",
-  unsure: "Not sure who owns it",
-};
 
 function Finding({ finding }: { finding: Investigation }) {
+  const { app, owner, verdict, reason, evidence } = finding;
   return (
-    <>
-      <h3>{VERDICT[finding.verdict]}</h3>
-      {finding.chain.length > 1 && (
-        <ol className="chain">
-          {finding.chain.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ol>
-      )}
-      <p>{finding.reason}</p>
-      {finding.evidence.length > 0 && (
-        <details>
-          <summary>
-            {finding.evidence.length === 1 ? "The page" : `The ${finding.evidence.length} pages`} it
-            relied on
-          </summary>
-          <ul className="evidence">
-            {finding.evidence.map((e) => (
-              <li key={e.url}>
-                <a
-                  href={/^https?:/.test(e.url) ? e.url : undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {e.title}
-                </a>
-                <span>{e.shows}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
+    <details>
+      <summary>{owner && verdict !== "unsure" ? `${app} belongs to ${owner}` : `It isn’t clear who owns ${app}`}</summary>
+      <p>{reason}</p>
+      <ul className="evidence">
+        {evidence.map((e) => (
+          <li key={e.url}>
+            <a href={/^https?:/.test(e.url) ? e.url : undefined} target="_blank" rel="noreferrer">
+              {e.title}
+            </a>
+            <span>{e.shows}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

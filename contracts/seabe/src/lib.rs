@@ -106,6 +106,30 @@ pub struct Config {
     pub max_price_age: u64,
 }
 
+/// When something was in front on one day: 1,440 bits, one for each minute.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Minutes {
+    pub day: BytesN<32>,
+    pub seen: BytesN<180>,
+}
+
+/// Tokens that one device counted on one day.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Tokens {
+    pub day: BytesN<32>,
+    pub units: u64,
+}
+
+/// Something for Seabe to remember, kept under a fingerprint.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Note {
+    pub about: BytesN<32>,
+    pub sealed: Bytes,
+}
+
 /// What one kind of use is worth to the family, such as minutes or AI tokens.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -214,6 +238,10 @@ enum DataKey {
     Reported(BytesN<32>),
     /// Which minutes of a day were spent, one bit for each.
     Minutes(BytesN<32>),
+    /// Something kept for one person, sealed.
+    Note(BytesN<32>),
+    /// What the agent learned about who owns an app.
+    Known(BytesN<32>),
     /// The share a family picked for an app, by the app's fingerprint.
     Choice(u32, BytesN<32>),
 }
@@ -461,6 +489,13 @@ impl Seabe {
         Ok(())
     }
 
+    /// Notes who owns an app, in JSON. One table for every family, so that an
+    /// app is only ever looked up for the first person who uses it.
+    pub fn learn(env: Env, app: BytesN<32>, found: Bytes) {
+        config(&env).agent.require_auth();
+        save(&env, &DataKey::Known(app), &found);
+    }
+
     // ---- Broker ----
 
     /// The broker reports a company's price and how many shares it holds.
@@ -590,43 +625,50 @@ impl Seabe {
         Ok(amount)
     }
 
-    /// Notes one device's total for a day, so that the agent can add up what a
-    /// person's phone, browser and computer saw. Totals only ever go up. No
-    /// money moves here.
-    pub fn report_usage(
+    /// Takes in one device's report about one person's day, all or nothing:
+    /// when each app was in front, how many tokens it used, and a note that
+    /// only Seabe can read. Repeating a report changes nothing.
+    pub fn report(
         env: Env,
-        day: BytesN<32>,
         source: Symbol,
-        units: u64,
-    ) -> Result<Map<Symbol, u64>, Error> {
+        minutes: Vec<Minutes>,
+        tokens: Vec<Tokens>,
+        note: Note,
+    ) -> Result<(), Error> {
         config(&env).agent.require_auth();
-        let key = DataKey::Reported(day);
-        let mut reported: Map<Symbol, u64> = load(&env, &key).unwrap_or(Map::new(&env));
-        if reported.len() >= MAX_SOURCES && !reported.contains_key(source.clone()) {
-            return Err(Error::TooManySources);
+        for Minutes { day, seen } in minutes {
+            // The same minute on a phone and a computer is the same bit.
+            let key = DataKey::Minutes(day);
+            let known = load::<BytesN<180>>(&env, &key).map_or([0; 180], |m| m.to_array());
+            let mut all = seen.to_array();
+            for (byte, other) in all.iter_mut().zip(known) {
+                *byte |= other;
+            }
+            if all != known {
+                save(&env, &key, &BytesN::from_array(&env, &all));
+            }
         }
-        if units > reported.get(source.clone()).unwrap_or(0) {
-            reported.set(source, units);
-            save(&env, &key, &reported);
+        for Tokens { day, units } in tokens {
+            // Each device replaces its own number, which can only go up.
+            let key = DataKey::Reported(day);
+            let mut reported: Map<Symbol, u64> = load(&env, &key).unwrap_or(Map::new(&env));
+            if reported.len() >= MAX_SOURCES && !reported.contains_key(source.clone()) {
+                return Err(Error::TooManySources);
+            }
+            if units > reported.get(source.clone()).unwrap_or(0) {
+                reported.set(source.clone(), units);
+                save(&env, &key, &reported);
+            }
         }
-        Ok(reported)
+        save(&env, &DataKey::Note(note.about), &note.sealed);
+        Ok(())
     }
 
-    /// Notes the minutes of a day that one device saw, one bit for each. The
-    /// same minute on a phone and a computer is the same bit, so it counts once.
-    /// Returns how many minutes all devices together have seen.
-    pub fn report_minutes(env: Env, day: BytesN<32>, minutes: BytesN<180>) -> u64 {
+    /// Keeps a note that only Seabe can read, such as which devices a person
+    /// connected.
+    pub fn keep(env: Env, note: Note) {
         config(&env).agent.require_auth();
-        let key = DataKey::Minutes(day);
-        let known = load::<BytesN<180>>(&env, &key).map_or([0; 180], |m| m.to_array());
-        let mut all = minutes.to_array();
-        for (byte, other) in all.iter_mut().zip(known) {
-            *byte |= other;
-        }
-        if all != known {
-            save(&env, &key, &BytesN::from_array(&env, &all));
-        }
-        all.iter().map(|byte| byte.count_ones() as u64).sum()
+        save(&env, &DataKey::Note(note.about), &note.sealed);
     }
 
     /// The agent can stop a plan when something looks wrong, but only the
@@ -704,9 +746,25 @@ impl Seabe {
         load(&env, &DataKey::Counted(day)).unwrap_or(0)
     }
 
+    /// Who owns an app, if anyone's app led there before.
+    pub fn get_known(env: Env, app: BytesN<32>) -> Option<Bytes> {
+        load(&env, &DataKey::Known(app))
+    }
+
     /// The share this family picked for an app, if it was asked.
     pub fn get_choice(env: Env, id: u32, app: BytesN<32>) -> Option<Symbol> {
         load(&env, &DataKey::Choice(id, app))
+    }
+
+    /// How many minutes of a day all devices together have seen.
+    pub fn get_minutes(env: Env, day: BytesN<32>) -> u32 {
+        load::<BytesN<180>>(&env, &DataKey::Minutes(day)).map_or(0, |seen| {
+            seen.to_array().iter().map(|byte| byte.count_ones()).sum()
+        })
+    }
+
+    pub fn get_note(env: Env, about: BytesN<32>) -> Option<Bytes> {
+        load(&env, &DataKey::Note(about))
     }
 
     /// What each device has counted for one day.

@@ -12,7 +12,8 @@
     "deploy:testnet": "tsx scripts/deploy.ts",
     "smoke": "tsx scripts/smoke.ts",
     "arc": "tsx scripts/arc-setup.ts",
-    "apps": "tsx scripts/apps.ts"
+    "apps": "tsx scripts/apps.ts",
+    "report": "tsx scripts/report.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

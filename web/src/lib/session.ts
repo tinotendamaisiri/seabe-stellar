@@ -1,10 +1,11 @@
 import { cookies, headers } from "next/headers";
 import { seal, unseal } from "./fingerprint";
+import { isOn, type Key, openKey } from "./keys";
 import type { Person } from "./people";
 
 /**
- * One visitor's demo family. Sealed, so it can't be pointed at another plan.
- * `salt` finds the family members' test keys again; see `memberKey`.
+ * One visitor's demo family. Sealed, so it can't be read or pointed at another
+ * plan. `salt` finds the family members' test keys again; see `memberKey`.
  */
 export type Session = {
   planId: number;
@@ -17,33 +18,26 @@ export type Session = {
 
 const NAME = "seabe-family";
 
-/**
- * A pass for a device or an AI assistant to act for one family member. Whoever
- * holds it can report use for that person and see the pot, and nothing else.
- */
-export type Pass = { pass: true; planId: number; salt: string; person: Person; device: string };
-
-/** The family of this browser, or of the device whose pass came with the request. */
+/** The family of this browser, if it is signed in. A key is not a sign-in. */
 export async function getSession(): Promise<Session | null> {
-  const header = (await headers()).get("authorization");
-  if (header) return openPass(header.replace(/^Bearer /, ""));
-  return unseal<Session>((await cookies()).get(NAME)?.value);
+  const session = unseal<Session>((await cookies()).get(NAME)?.value);
+  const { salt, person, device } = session ?? {};
+  if (salt && person && device && !(await isOn({ salt, person, device }))) return null;
+  return session;
 }
 
 /** The browser that set up the pot. Only it can change or empty the pot. */
 export async function getOwner(): Promise<Session | null> {
-  const session = unseal<Session>((await cookies()).get(NAME)?.value);
+  const session = await getSession();
   return session?.person ? null : session;
 }
 
-export const makePass = ({ planId, salt }: Session, person: Person, device: string) =>
-  seal({ pass: true, planId, salt, person, device } satisfies Pass);
-
-export function openPass(sealed: string): Session | null {
-  const pass = unseal<Partial<Pass>>(sealed);
-  if (!pass?.pass) return null;
-  const { planId, salt, person, device } = pass as Pass;
-  return { planId, salt, person, device };
+/** The computer or source whose key came with the request. */
+export async function getKey(): Promise<Key | null> {
+  const header = (await headers()).get("authorization");
+  const key = header ? await openKey(header.replace(/^Bearer /, "")) : null;
+  // A family member's link signs in a browser. It isn't a key to report with.
+  return key?.kind === "member" ? null : key;
 }
 
 export async function setSession(session: Session) {

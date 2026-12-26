@@ -8,13 +8,13 @@ import { RuleForm } from "./RuleForm";
 
 /** A link like /#join=… makes this phone one family member's own. */
 async function joinFromLink() {
-  const pass = location.hash.match(/^#join=(.+)$/)?.[1];
-  if (!pass) return;
+  const key = location.hash.match(/^#join=(.+)$/)?.[1];
+  if (!key) return;
   history.replaceState(null, "", location.pathname);
-  await fetch("/api/pass", {
+  await fetch("/api/keys", {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ pass }),
+    body: JSON.stringify({ key }),
   });
 }
 

@@ -1,5 +1,3 @@
-import type { Usage } from "./usage";
-
 /** What the Seabe app on Android lets this page ask. See MainActivity.java. */
 type Bridge = {
   isAllowed(): boolean;
@@ -26,29 +24,25 @@ export const phone = () => (typeof window === "undefined" ? undefined : window.S
 /** The phone says so when the person comes back to it, perhaps from its settings. */
 export const PHONE_EVENT = "seabe-phone";
 
-/** `when` has a bit for each minute of the day, in base64. */
-export type PhoneUsage = Usage & { storeId: string; when?: string };
+/** What this phone saw of one app: when it was in front, or tokens if it counted those. */
+type Seen = { app: string; storeId: string; minutes?: string; tokens?: number };
+
+/** Enough for a day, so that a phone full of small apps doesn't cost a search each. */
+const MOST = 12;
 
 /**
- * Everything used on one day, longest first. An AI app whose tokens were
- * counted is there by its tokens, so its minutes don't count as well.
+ * The apps used on one day, longest first. An AI app whose tokens were counted
+ * is there by its tokens, so its minutes don't count as well.
  */
-export function usedOn(bridge: Bridge, date: string): PhoneUsage[] {
+export function seenOn(bridge: Bridge, date: string): Seen[] {
   const counted: Counted[] = JSON.parse(bridge.tokensOn(date));
   const byTokens = new Set(counted.map(({ id }) => id));
   const timed: Timed[] = JSON.parse(bridge.usageOn(date));
   return [
-    ...counted.map(({ app, id, tokens }) => ({ app, storeId: id, kind: "TOKENS" as const, units: tokens, date })),
+    ...counted.map(({ app, id, tokens }) => ({ app, storeId: id, tokens })),
     ...timed
       .filter(({ id }) => !byTokens.has(id))
       .sort((a, b) => b.minutes - a.minutes)
-      .map(({ app, id, minutes, when }) => ({
-        app,
-        storeId: id,
-        kind: "SCREEN" as const,
-        units: minutes,
-        date,
-        when,
-      })),
-  ];
+      .map(({ app, id, when }) => ({ app, storeId: id, minutes: when })),
+  ].slice(0, MOST);
 }

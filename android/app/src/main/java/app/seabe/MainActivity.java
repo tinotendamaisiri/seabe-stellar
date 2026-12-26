@@ -11,20 +11,22 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.HashSet;
-import java.util.Set;
-import org.json.JSONArray;
+import android.window.OnBackInvokedDispatcher;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
- * Shows Seabe's website and gives it the one thing a website can't have: how
- * much each app on this phone was used. Every other page opens in the browser,
- * so nobody else's page can ask for it.
+ * Shows Seabe's website, and lets it switch on the counting on this phone. Every
+ * other page opens in the browser, so nobody else's page can do that.
  */
 public class MainActivity extends Activity {
     private static final Uri HOME = Uri.parse(BuildConfig.URL);
+
+    /** Longer than that, and the account isn't going to answer. */
+    private static final long COUNTING_MS = 90_000;
 
     private WebView web;
 
@@ -48,7 +50,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        web.addJavascriptInterface(new Phone(new Usage(this)), "SeabePhone");
+        web.addJavascriptInterface(new Phone(), "SeabePhone");
         // Keeps the page clear of the status bar, the navigation bar and the keyboard.
         web.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -59,6 +61,10 @@ public class MainActivity extends Activity {
             }
             return insets;
         });
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
         setContentView(web);
         if (saved == null) web.loadUrl(BuildConfig.URL);
         else web.restoreState(saved);
@@ -75,20 +81,40 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.evaluateJavascript("window.dispatchEvent(new Event('seabe-phone'))", null);
+        countAccounts();
+    }
+
+    /** Back goes back in the page first, and leaves the app after that. */
+    private void back() {
+        if (web.canGoBack()) web.goBack();
+        else finish();
     }
 
     private void open(String settings) {
         startActivity(new Intent(settings));
     }
 
-    /** What the website can ask this phone. */
+    /** Reports now, and tells the page how that went. */
+    private void report() {
+        new Thread(() -> {
+            String problem = "";
+            try {
+                new Reporter(this).run();
+            } catch (IOException | JSONException failed) {
+                problem = String.valueOf(failed.getMessage());
+            }
+            String detail = JSONObject.quote(problem);
+            runOnUiThread(() -> web.evaluateJavascript("window.dispatchEvent("
+                    + "new CustomEvent('seabe-reported', { detail: " + detail + " }))", null));
+        }).start();
+    }
+
+    /** What the website can ask this phone. It never gets the usage itself. */
     private final class Phone {
-        private final Usage usage;
+        private final Usage usage = new Usage(MainActivity.this);
+        private final Reporter reporter = new Reporter(MainActivity.this);
 
-        Phone(Usage usage) {
-            this.usage = usage;
-        }
-
+        /** Whether the person lets Seabe see the time in each app. */
         @JavascriptInterface
         public boolean isAllowed() {
             return usage.isAllowed();
@@ -105,58 +131,77 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** Whether tokens are being counted in the AI apps on this phone. */
+        /** Whether tokens and websites are being counted on this phone. */
         @JavascriptInterface
         public boolean isCounting() {
             return TokenReader.isOn();
         }
 
-        /** Opens the phone's page to switch the token counter on or off. */
+        /** Opens the phone's page to switch that counter on or off. */
         @JavascriptInterface
         public void openCounter() {
             open(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         }
 
-        /** Which apps to count tokens in, as a JSON list of their ids. */
         @JavascriptInterface
-        public void countIn(String ids) {
-            try {
-                JSONArray list = new JSONArray(ids);
-                Set<String> apps = new HashSet<>();
-                for (int i = 0; i < list.length(); i++) apps.add(list.getString(i));
-                TokenReader.countIn(MainActivity.this, apps);
-            } catch (JSONException bad) {
-                // Keep counting in the apps we already have.
-            }
+        public boolean isConnected(int pot) {
+            return reporter.isConnected(pot);
         }
 
-        /** The tokens counted on one day, as JSON: [{"app", "id", "tokens"}]. */
+        /** Gives this phone its key for a pot. From then on it reports by itself. */
         @JavascriptInterface
-        public String tokensOn(String date) {
-            try {
-                return TokenReader.on(MainActivity.this, LocalDate.parse(date)).toString();
-            } catch (DateTimeParseException | JSONException bad) {
-                return "[]";
-            }
+        public void connect(int pot, String key) {
+            reporter.connect(pot, key);
+            ReportJob.schedule(MainActivity.this);
         }
 
-        /** Today's date on this phone, as YYYY-MM-DD. */
+        /** Sends a report now. The page hears "seabe-reported" when it is done. */
         @JavascriptInterface
-        public String today() {
-            return LocalDate.now().toString();
+        public void report() {
+            MainActivity.this.report();
         }
 
-        /**
-         * The apps used on one day, as JSON: [{"app", "id", "minutes", "when"}].
-         * `when` has a bit for each minute of the day, in base64.
-         */
+        /** The AI accounts that can be counted, as JSON: { name: whether it is connected }. */
         @JavascriptInterface
-        public String usageOn(String date) {
-            try {
-                return usage.isAllowed() ? usage.on(LocalDate.parse(date)).toString() : "[]";
-            } catch (DateTimeParseException | JSONException bad) {
-                return "[]";
-            }
+        public String accounts() throws JSONException {
+            Accounts accounts = new Accounts(MainActivity.this);
+            JSONObject all = new JSONObject();
+            for (String app : Accounts.SITES.keySet()) all.put(app, accounts.isConnected(app));
+            return all.toString();
         }
+
+        /** Opens the maker's own page to sign in, and counts the tokens there. */
+        @JavascriptInterface
+        public void openAccount(String app) {
+            startActivity(new Intent(MainActivity.this, AccountActivity.class)
+                    .putExtra(AccountActivity.APP, app));
+        }
+    }
+
+    // ---- Accounts that are signed in already ----
+
+    private final List<WebView> counting = new ArrayList<>();
+
+    /** Counts again in the background, on pages that nobody sees. */
+    private void countAccounts() {
+        if (!counting.isEmpty()) return;
+        Accounts accounts = new Accounts(this);
+        Accounts.SITES.forEach((app, site) -> {
+            if (!accounts.isConnected(app)) return;
+            WebView page = new WebView(this);
+            counting.add(page);
+            Runnable close = () -> {
+                if (counting.remove(page)) page.destroy();
+            };
+            accounts.prepare(page, app, () -> runOnUiThread(close));
+            page.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    if (Accounts.isAt(view, site)) accounts.count(view);
+                }
+            });
+            page.loadUrl("https://" + site);
+            web.postDelayed(close, COUNTING_MS);
+        });
     }
 }

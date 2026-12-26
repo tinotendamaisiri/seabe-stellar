@@ -286,7 +286,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
         )}
       </aside>
 
-      {phone() && <PhonePanel onReported={() => setVersion((n) => n + 1)} />}
+      {phone() && <PhonePanel planId={family.planId} person={person} onReported={() => setVersion((n) => n + 1)} />}
       <DayPanel {...{ planId: family.planId, person, busy, version }} onClose={close} />
       {!phone() && (
         <Sources

@@ -1,0 +1,12 @@
+:root { color-scheme: light dark; }
+body { width: 320px; margin: 0; font: 15px/1.45 system-ui, sans-serif; }
+main { display: grid; gap: 12px; padding: 16px; }
+h1 { margin: 0; font-size: 19px; line-height: 1.25; }
+h2 { margin: 0 0 4px; font-size: 15px; }
+p { margin: 0; }
+ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+li span { overflow-wrap: anywhere; }
+button { flex: none; padding: 6px 10px; border: 1px solid; border-radius: 8px; color: inherit; background: none; font: inherit; cursor: pointer; }
+button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.problem { font-weight: 600; }

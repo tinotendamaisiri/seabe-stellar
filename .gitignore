@@ -10,4 +10,3 @@ out/
 
 android/.gradle
 android/**/build
-web/public/meter.tgz

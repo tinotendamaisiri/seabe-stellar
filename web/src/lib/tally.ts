@@ -4,7 +4,7 @@ import { explorerTx, read, write } from "./chain";
 import { choiceKey } from "./choice";
 import { dayFingerprint, memberKey } from "./fingerprint";
 import type { Clues, Investigation } from "./investigator";
-import { connectedBy } from "./keys";
+import { connectedBy, type Key } from "./keys";
 import { lookUp } from "./lookup";
 import { together } from "./minutes";
 import { makeNote, readNote } from "./notes";
@@ -118,6 +118,17 @@ export async function* handleReport(
   const note = makeNote(member, noteAbout(date, device), day);
   await write("agent", "report", { source: from, minutes, tokens, note });
   yield { type: "counted", person, companies: companies.map(({ name }) => name), date };
+}
+
+/** Adds one chat to what an assistant counted before, because it only knows the chat it is in. */
+export async function countChat(key: Key, date: string, tokens: number) {
+  const chat = { app: "Claude" };
+  const [company] = await byCompany([chat]);
+  const day = fingerprint(memberKey(key.salt, key.person).publicKey(), date, company.key, "TOKENS");
+  const reported = new Map(await read<[string, bigint][]>("get_reported", { day }));
+  const before = Number(reported.get(`assistant_${key.device}`) ?? 0n);
+  const apps = [{ ...chat, tokens: before + tokens }];
+  for await (const _ of handleReport(key, { person: key.person, date, source: "assistant", apps }));
 }
 
 /** The browser that set up the pot has no key of its own. */

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="token_reader">Seabe token counter</string>
-    <string name="token_reader_about">Counts the AI tokens in your AI chat apps, such as the messages you send and the answers you get, so that your family pot can invest for them. Seabe sees only the screens of your AI apps. It keeps a number per app and day. Your words are not stored and never leave this phone. You can switch this off here at any time.</string>
+    <string name="token_reader">Seabe counter</string>
+    <string name="token_reader_about">Counts the AI tokens in your AI chat apps, and notes which website your browser shows, so that your family pot can invest for them. Seabe sees only the screens of your AI apps and the address bar of your browsers, and leaves out private tabs. It keeps a number for each AI app and the names of the sites. Your words are not stored and never leave this phone. You can switch this off here at any time.</string>
+    <string name="account_note">You are on %1$s. Sign in there as you always do. Seabe never sees your password. It counts your chats on this phone and keeps only the number for %2$s.</string>
+    <string name="account_done">%1$s is connected</string>
 </resources>

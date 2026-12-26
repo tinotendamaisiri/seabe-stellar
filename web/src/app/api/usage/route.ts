@@ -22,7 +22,7 @@ const Body = z.object({
   }),
 });
 
-/** One app's use on one day. Tokens from several devices go to /api/tokens. */
+/** One app's use on one day. Tokens from several devices go to /api/report. */
 export async function POST(request: Request) {
   const session = await getSession();
   const body = Body.safeParse(await request.json().catch(() => null));

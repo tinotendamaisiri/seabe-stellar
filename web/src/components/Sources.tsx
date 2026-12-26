@@ -15,7 +15,7 @@ type Props = {
   onUse: (usages: Usage[]) => void;
 };
 
-const WAYS = { computer: "Computer", android: "Android", claude: "Claude app", other: "Any phone" } as const;
+const WAYS = { computer: "Computer", browser: "Browser", android: "Android", claude: "Claude app", other: "Any phone" } as const;
 type Way = keyof typeof WAYS;
 
 /** The ways to bring in time and tokens when this page can't read them itself. */
@@ -58,6 +58,7 @@ export function Sources({ person, canChoose, busy, onPerson, onUse }: Props) {
           Node.js.
         </Connect>
       )}
+      {way === "browser" && <Browser {...{ person, onMade }} key={`browser-${person}`} />}
       {way === "android" && (
         <>
           <p>
@@ -150,6 +151,54 @@ function Connect({ person, kind, name, action, make, onMade, children }: Connect
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+/** The add-on puts a mark on our page, so the page knows that it is there. */
+function Browser({ person, onMade }: Pick<ConnectProps, "person" | "onMade">) {
+  const [has, setHas] = useState(false);
+  const [state, setState] = useState<"" | "connecting" | "connected" | "failed">("");
+  useEffect(() => setHas(document.documentElement.dataset.seabeBrowser === "1"), []);
+
+  async function connect() {
+    setState("connecting");
+    const response = await fetch("/api/keys", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ person, kind: "source", name: "Browser" }),
+    });
+    if (!response.ok) return setState("failed");
+    window.postMessage({ seabeKey: (await response.json()).key }, location.origin);
+    setState("connected");
+    onMade();
+  }
+
+  return (
+    <>
+      <p>
+        Seabe’s add-on times the websites you use, and counts tokens in AI chats you allow. It sends
+        the name of the site and the number, never the page or the chat.
+      </p>
+      {has ? (
+        <div>
+          <button disabled={state === "connecting" || state === "connected"} onClick={() => void connect()}>
+            {state === "connected" ? "This browser is connected" : "Connect this browser"}
+          </button>
+        </div>
+      ) : (
+        <ol>
+          <li>
+            <a href="/seabe-browser.zip" download>
+              Download the add-on
+            </a>{" "}
+            and unzip it.
+          </li>
+          <li>Open chrome://extensions and switch on Developer mode.</li>
+          <li>Press Load unpacked and choose the folder. Then reload this page.</li>
+        </ol>
+      )}
+      {state === "failed" && <p className="error" role="alert">That didn’t work. Please try again.</p>}
     </>
   );
 }

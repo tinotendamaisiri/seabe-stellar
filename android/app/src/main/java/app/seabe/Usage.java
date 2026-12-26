@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.os.Process;
 import android.util.Base64;
 import java.time.LocalDate;
@@ -15,13 +16,14 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** How long each app was on the screen, as the phone itself recorded it. */
+/** When each app and website was on the screen, as the phone itself recorded it. */
 final class Usage {
     /** An app opened before midnight still counts from midnight on. */
     private static final long BEFORE_MS = 6 * 60 * 60 * 1000L;
@@ -29,10 +31,15 @@ final class Usage {
     private static final long MINUTE_MS = 60_000;
     private static final int MINUTES = 24 * 60;
 
+    /** Sets a website apart from an app with the same name. */
+    private static final String SITE = "site:";
+
     private final Context context;
+    private final Set<String> browsers;
 
     Usage(Context context) {
         this.context = context;
+        browsers = browsers(context.getPackageManager());
     }
 
     boolean isAllowed() {
@@ -44,7 +51,8 @@ final class Usage {
 
     /**
      * Every app with an icon that was used on this day, whichever apps the phone
-     * has. The home screen and Seabe itself are left out.
+     * has, and every website if the person lets Seabe see those. The home screen
+     * and Seabe itself are left out.
      */
     JSONArray on(LocalDate day) throws JSONException {
         ZoneId here = ZoneId.systemDefault();
@@ -62,14 +70,21 @@ final class Usage {
             String id = entry.getKey();
             BitSet minutes = entry.getValue();
             if (minutes.isEmpty() || ignored.contains(id)) continue;
+            if (id.startsWith(SITE)) {
+                apps.put(new JSONObject()
+                        .put("app", id.substring(SITE.length()))
+                        .put("count", minutes.cardinality())
+                        .put("minutes", asText(minutes)));
+                continue;
+            }
             if (phone.getLaunchIntentForPackage(id) == null) continue;
             try {
                 CharSequence name = phone.getApplicationLabel(phone.getApplicationInfo(id, 0));
                 apps.put(new JSONObject()
                         .put("app", name.toString())
-                        .put("id", id)
-                        .put("minutes", minutes.cardinality())
-                        .put("when", asText(minutes)));
+                        .put("storeId", id)
+                        .put("count", minutes.cardinality())
+                        .put("minutes", asText(minutes)));
             } catch (PackageManager.NameNotFoundException gone) {
                 // Uninstalled since, so there is no name to look up.
             }
@@ -101,6 +116,14 @@ final class Usage {
         UsageEvents events = context.getSystemService(UsageStatsManager.class)
                 .queryEvents(start - BEFORE_MS, end);
         Map<String, long[]> total = new HashMap<>();
+        List<Sites.Visit> visits = new Sites(context).all();
+        Spans spans = (app, from, to) -> {
+            add(total, app, from, to, start);
+            if (browsers.contains(app)) {
+                Sites.divide(visits, app, from, to,
+                        (site, since, until) -> add(total, SITE + site, since, until, start));
+            }
+        };
         // An app counts from its first open screen until its last one closes.
         Map<String, Set<String>> open = new HashMap<>();
         Map<String, Long> since = new HashMap<>();
@@ -118,26 +141,30 @@ final class Usage {
                 case UsageEvents.Event.ACTIVITY_STOPPED:
                     Set<String> screens = open.get(app);
                     if (screens != null && screens.remove(screen) && screens.isEmpty()) {
-                        add(total, app, since.get(app), at, start);
+                        spans.add(app, since.get(app), at);
                     }
                     break;
                 case UsageEvents.Event.SCREEN_NON_INTERACTIVE:
                 case UsageEvents.Event.DEVICE_SHUTDOWN:
-                    closeAll(open, since, total, start, at);
+                    closeAll(open, since, spans, at);
                     break;
                 default:
                     break;
             }
         }
-        closeAll(open, since, total, start, end);
+        closeAll(open, since, spans, end);
         return total;
     }
 
+    private interface Spans {
+        void add(String app, long from, long to);
+    }
+
     private static void closeAll(Map<String, Set<String>> open, Map<String, Long> since,
-            Map<String, long[]> total, long start, long at) {
+            Spans spans, long at) {
         for (Map.Entry<String, Set<String>> app : open.entrySet()) {
             if (app.getValue().isEmpty()) continue;
-            add(total, app.getKey(), since.get(app.getKey()), at, start);
+            spans.add(app.getKey(), since.get(app.getKey()), at);
             app.getValue().clear();
         }
     }
@@ -152,6 +179,17 @@ final class Usage {
             total.computeIfAbsent(app, a -> new long[MINUTES])[(int) minute] += next - at;
             at = next;
         }
+    }
+
+    /** The apps that open any web address, whichever this phone has. */
+    static Set<String> browsers(PackageManager phone) {
+        Intent page = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        Set<String> found = new HashSet<>();
+        for (ResolveInfo info : phone.queryIntentActivities(page, PackageManager.MATCH_ALL)) {
+            found.add(info.activityInfo.packageName);
+        }
+        return found;
     }
 
     private static Set<String> homeScreens(PackageManager phone) {

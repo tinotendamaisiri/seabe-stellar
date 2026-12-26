@@ -15,8 +15,7 @@
     "smoke": "tsx scripts/smoke.ts",
     "arc": "tsx scripts/arc-setup.ts",
     "apps": "tsx scripts/apps.ts",
-    "report": "tsx scripts/report.ts",
-    "prebuild": "npm pack ./meter --pack-destination public --silent && mv public/seabe-meter-1.0.0.tgz public/meter.tgz"
+    "report": "tsx scripts/report.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

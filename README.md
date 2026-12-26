@@ -25,6 +25,17 @@ contract holds the money and enforces the rule, so the agent can't overspend eve
 4. **Buy.** The agent calls the contract, which checks every limit itself.
 5. **Tell Mom.** She gets a short note in Shona and English.
 
+## Paying from another blockchain
+
+The sponsor can keep their dollars in their own wallet on Arc. When a purchase needs money, the agent
+moves only the missing amount to Mom's plan with Circle's CCTP, and the purchase then carries on.
+
+- Every plan has its own deposit address on Stellar, a tiny contract that only Seabe can empty.
+- The agent spends from an allowance on Arc, so the sponsor caps it there as well.
+- Mom can set a monthly limit below the sponsor's. She signs that herself, and 0 stops everything.
+
+This path is built but has not been run with real test dollars yet.
+
 ## What is new here
 
 Agent wallets with spending limits exist. Seabe uses one for something else: turning a parent's
@@ -42,30 +53,30 @@ abroad, the broker, and the agent. Each has its own key and can do only its own 
 | the plan is paused | `PlanPaused` |
 | this payment was already counted | `ReceiptUsed` |
 | the purchase is over the sponsor's limit | `PurchaseTooLarge` |
-| the monthly limit is used up | `CapReached` |
+| the monthly limit, the sponsor's or Mom's, is used up | `CapReached` |
 | the broker's price is too old | `StalePrice` |
 | the broker doesn't hold enough shares | `NotBacked` |
 | the price moved, so too few shares would be bought | `TooFewShares` |
 
-Only the sponsor can change the rule or take the money back. The agent can invest within the rule or
+Only the sponsor can change the rule or take the money back. Only Mom can set her own limit. The agent can invest within the rule or
 pause the plan, and nothing else. Payment messages stay off the chain: only a keyed fingerprint of
 the transaction code is stored.
 
 ## On the test network
 
-- Contract: [`CDYHYTAM…QN6IA7`](https://stellar.expert/explorer/testnet/contract/CDYHYTAM6BURJ2BTQSNOPP6WIVXHPS2VRITIE36RXRORFPZ672QN6IA7)
+- Contract: [`CC3TR44MFV6R5E7HPGGYO5EI6MBERNJ7RKDFR7E4Q4MOL523XHKGI4VS`](https://stellar.expert/explorer/testnet/contract/CC3TR44MFV6R5E7HPGGYO5EI6MBERNJ7RKDFR7E4Q4MOL523XHKGI4VS)
 - Test dollar: `CDQA6WCN4DXST2NNFGLGQ26GZOQ2MG4L2X3NPIXVCNXDSLRYN3GDIE5I`
-- [Contract deployed](https://stellar.expert/explorer/testnet/tx/c3e057ee4d413522fdec8672d4561b84cf929b43c17b6d22fb776457eb85cb27)
-- [A purchase made through the app](https://stellar.expert/explorer/testnet/tx/c8bb748bdc4e08c704b726351720c449c4ae269a581111846afd153f73019389)
-- [A sponsor taking the unspent money back](https://stellar.expert/explorer/testnet/tx/b63853ddbed23de7b05e1f7c9f81489e81d5b5c8e609b38c47dd72fc46542c51)
+- [Contract deployed](https://stellar.expert/explorer/testnet/tx/f9ad51880bb4dee4c8c26daa5189c81ac3095282a35ad14c6a92e0716259051c)
+- [A purchase](https://stellar.expert/explorer/testnet/tx/f31094bb25476876ce72649a4228cacf780299e79d06271b91e10cd7af0b92ca)
+- [A sponsor taking the unspent money back](https://stellar.expert/explorer/testnet/tx/4814fdc9e4dafe85a9efbcd053776f4ac579d48099cbd3017a966248c9dd183c)
 
 ## Run it
 
 You need Rust with the `wasm32v1-none` target, the Stellar CLI and Node 22.
 
 ```sh
-cargo test                  # the contract's 14 tests
-stellar contract build
+stellar contract build      # first, because the tests load the built deposit contract
+cargo test                  # 18 tests
 
 cd web
 npm install
@@ -73,6 +84,7 @@ npm run keys                # makes funded test accounts and writes .env.local
 npm run deploy:testnet      # a test dollar and a fresh contract
 npm run seed                # the broker's first report
 npm run smoke               # one purchase and the refusals, on the test network
+npm run arc                 # optional: lets the agent spend from the Arc wallet
 npm run dev
 ```
 
@@ -94,7 +106,7 @@ on Vercel the app signs in by itself. `npm run eval` scores the agent, and costs
 - A person pastes the message. A real app would read it on the phone, with permission.
 - The contract proves nobody is promised more shares than the broker reports. It can't prove the
   broker's report is true.
-- The demo server holds the sponsor's test key so that visitors don't need a wallet.
+- The demo server holds the sponsor's and Mom's test keys so that visitors don't need a wallet.
 - A real launch needs a licensed broker and approval from regulators.
 - The Shona has not been checked by a native speaker.
 - The Pulse page uses sample data.

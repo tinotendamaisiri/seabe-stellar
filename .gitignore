@@ -7,3 +7,6 @@ test_snapshots/
 .vercel/
 *.tsbuildinfo
 out/
+
+android/.gradle
+android/**/build

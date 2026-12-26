@@ -1,5 +1,7 @@
-/** What the Seabe app on Android lets this page do. See MainActivity.java. */
+/** What the Seabe app on a phone lets this page do. See MainActivity.java and Phone.swift. */
 type Bridge = {
+  /** Only the app on an iPhone says what it is. */
+  kind?: "iPhone";
   isAllowed(): boolean;
   openSettings(): void;
   isCounting(): boolean;

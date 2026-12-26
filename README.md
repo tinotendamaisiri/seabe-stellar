@@ -24,6 +24,7 @@ A Stellar contract enforces the limits, so the agent can't overspend even if it 
 | [Helper for computers](web/meter) | Mac apps, and an iPhone's apps through Apple's Share Across Devices | Exact, from the logs that coding tools such as Claude Code keep |
 | [Browser add-on](browser) | Any website | Chats on any AI site you allow, and your Claude and ChatGPT accounts |
 | [Android app](android) | Every app, and websites | AI apps on the screen, and your Claude and ChatGPT accounts |
+| [iPhone app](ios) | Every app and website, by the hour, from Screen Time | Your Claude and ChatGPT accounts |
 | Claude connector | | The chat you ask it to count, as Claude's own estimate |
 
 **The same minute counts once.** Instagram on a phone and instagram.com on a laptop lead to the same
@@ -101,6 +102,9 @@ npm run report              # six devices report one person's day; checks every 
 The agent calls Claude Haiku 5.5 through the Vercel AI Gateway. Set `AI_GATEWAY_API_KEY` in
 `web/.env.local`; on Vercel the app signs in by itself.
 
+The iPhone app needs Xcode 26.4 or later and a paid Apple developer account: open
+`ios/Seabe.xcodeproj`, choose your team and run it on an iPhone.
+
 `scripts/pack.sh` builds the three downloads: the helper, the add-on and the Android app. It needs
 Gradle and the Android SDK. `channel/channel.wasm` is a build of Stellar's own payment channel, under
 its Apache 2.0 license. The helper counts with [ccusage](https://github.com/ccusage/ccusage).
@@ -110,7 +114,11 @@ its Apache 2.0 license. The helper counts with [ccusage](https://github.com/ccus
 - Claude and ChatGPT have no official way to read a person's own token count. We estimate it from the
   chats in the account, on the person's device, through addresses that can change without notice.
 - A share whose market is closed is bought the next time someone's device or app closes the day.
-- iPhone time needs a Mac. An app of our own needs Apple's approval to read Screen Time.
+- The iPhone app has to be installed from Xcode. Apple lets a developer read app names from Screen
+  Time on their own devices anywhere, but for customers only in the EU, and only after it approves the
+  app. Everyone else needs a Mac, which can read the iPhone's time.
+- Someone who uses both the iPhone app and the helper on a Mac should switch one off for the iPhone,
+  because Screen Time gives the app hours and the Mac minutes, and the two don't line up.
 - The desk on Arc sells test shares at the live price of the real tokenized share. It doesn't trade
   the real ones, which live on other blockchains.
 - The contract proves nobody is promised more shares than the broker reports. It can't prove the

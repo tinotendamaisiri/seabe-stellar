@@ -13,6 +13,7 @@ export function PhonePanel({ planId, person, onReported }: Props) {
   const [error, setError] = useState("");
   const bridge = phone()!;
   const allowed = bridge.isAllowed();
+  const iPhone = bridge.kind === "iPhone";
 
   useEffect(() => {
     const again = () => setVisit((n) => n + 1);
@@ -36,7 +37,7 @@ export function PhonePanel({ planId, person, onReported }: Props) {
         const response = await fetch("/api/keys", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ person, kind: "source", name: "Android phone" }),
+          body: JSON.stringify({ person, kind: "source", name: iPhone ? "iPhone" : "Android phone" }),
         });
         if (!response.ok) throw new Error("This phone couldn’t connect. Open Seabe again to retry.");
         bridge.connect(planId, (await response.json()).key);
@@ -45,19 +46,20 @@ export function PhonePanel({ planId, person, onReported }: Props) {
       bridge.report();
     }
     report().catch((e: Error) => setError(e.message));
-  }, [allowed, visit, planId]);
+  }, [allowed, visit, planId, iPhone]);
 
   if (!allowed) {
     return (
       <section className="use phone">
         <h2>Let Seabe see your screen time</h2>
         <p>
-          Android keeps track of when each app is open. With your permission, Seabe reads that for
-          every app on this phone. It sees the app’s name and the minutes, and nothing inside your
-          apps.
+          {iPhone ? "Screen Time" : "Android"} keeps track of when each app is open. With your
+          permission, Seabe reads that for every app on this phone{iPhone && " and the websites you visit"}.
+          It sees the name and the minutes, and nothing inside your apps.
         </p>
+        {error && <p className="error" role="alert">{error}</p>}
         <div>
-          <button onClick={() => bridge.openSettings()}>Allow in settings</button>
+          <button onClick={() => bridge.openSettings()}>{iPhone ? "Allow Screen Time" : "Allow in settings"}</button>
         </div>
       </section>
     );

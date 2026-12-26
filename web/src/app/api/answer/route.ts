@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { handleChoice, handleHint, openPending } from "@/lib/agent";
 import { slowDown, tooMany } from "@/lib/limit";
-import { remember, shopKey } from "@/lib/memory";
+import { remember } from "@/lib/memory";
 import { getSession, setSession } from "@/lib/session";
 import { shareById } from "@/lib/shelf";
 import { streamSteps } from "@/lib/stream";
+import { appKey } from "@/lib/usage";
 
 export const maxDuration = 120;
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   const body = Body.safeParse(await request.json().catch(() => null));
   const pending = body.success ? openPending(body.data.pending) : null;
   if (!session || !body.success || !pending || pending.planId !== session.planId) {
-    return Response.json({ error: "Please start this purchase again." }, { status: 400 });
+    return Response.json({ error: "Please start this again." }, { status: 400 });
   }
   if (await tooMany("answer", 20, 15)) return slowDown();
   const { answer } = body.data;
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "No broker sells that share." }, { status: 400 });
   }
   // Remembered for this family only.
-  const key = shopKey(pending.payment.shop, pending.payment.place);
+  const key = appKey(pending.usage.app);
   await setSession({ ...session, memory: remember(session.memory, key, share) });
   return streamSteps(handleChoice(pending, share));
 }

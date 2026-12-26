@@ -100,9 +100,9 @@ function inArcTurn<T>(run: () => Promise<T>): Promise<T> {
 
 /**
  * The agent takes `dollars` from the sponsor's allowance on Arc and sends them
- * to a pot's deposit address on Stellar.
+ * to a contract on Stellar: a pot's deposit address or a payment channel.
  */
-export function sendToPlan(dollars: number, depositAddress: string): Promise<Hex> {
+export function sendToStellar(dollars: number, address: string): Promise<Hex> {
   return inArcTurn(async () => {
     const amount = toArc(dollars);
     const [sponsor, agent] = [arcWallet("SPONSOR").account, arcWallet("AGENT").account];
@@ -132,11 +132,17 @@ export function sendToPlan(dollars: number, depositAddress: string): Promise<Hex
         forwarder,
         500n,
         FINALIZED,
-        hookData(depositAddress),
+        hookData(address),
       ],
     });
   });
 }
+
+/** The dollars a message carries: 148 bytes of header, then the burn's third field. */
+const amountIn = (message: Hex) => {
+  const at = 2 + (148 + 4 + 32 + 32) * 2;
+  return fromArc(BigInt(`0x${message.slice(at, at + 64)}`));
+};
 
 /** Circle's signed statement about a burn, or null while it isn't ready. */
 async function attestation(domain: number, burn: string) {
@@ -155,12 +161,12 @@ async function attestation(domain: number, burn: string) {
 
 /**
  * Finishes a transfer if Circle has signed it: creates the dollars on Stellar
- * and credits the plan. Returns null while there is nothing to do yet. Anyone
- * could do this step, so it may already be done.
+ * and, if they are for a plan, credits it. Returns null while there is nothing
+ * to do yet. Anyone could do this step, so it may already be done.
  */
 export async function receive(
-  planId: number,
   burn: string,
+  planId: number | null,
 ): Promise<{ dollars: number; hash: string } | null> {
   const signed = await attestation(ARC_DOMAIN, burn);
   if (!signed) return null;
@@ -171,23 +177,27 @@ export async function receive(
     { message: bytes(signed.message), attestation: bytes(signed.attestation) },
     { contractId: FORWARDER },
   ).then(
-    () => null,
+    ({ hash }) => ({ hash }),
     (error: Error) => error,
   );
+  if (planId === null) {
+    if (forwarded instanceof Error) throw forwarded;
+    return { dollars: amountIn(signed.message), hash: forwarded.hash };
+  }
   try {
     const { value, hash } = await write<bigint>("agent", "collect", { id: planId });
     return { dollars: fromUsd(value), hash };
   } catch (error) {
     // Nothing arrived, so the reason is whatever stopped the forwarder.
     const nothing = error instanceof ContractRefusal && error.code === "NothingToCollect";
-    throw nothing && forwarded ? forwarded : error;
+    throw nothing && forwarded instanceof Error ? forwarded : error;
   }
 }
 
 export const depositAddress = (planId: number) =>
   read<string>("deposit_address", { id: planId });
 
-// ---- The desk on Arc, which sells shares from the rest of the world ----
+// ---- The desk on Arc, which sells the shares ----
 
 const desk = { address: deployment.desk as Hex, abi: deskAbi } as const;
 const tickerBytes = (ticker: string) => stringToHex(ticker, { size: 32 });

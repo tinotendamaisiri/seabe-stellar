@@ -1,49 +1,20 @@
 /**
- * What the brokers can sell. Nothing here depends on the shop: the agent finds
- * the company first, and only then looks for it on a shelf.
+ * What the broker can sell. Nothing here depends on the app that was used: the
+ * agent finds the company first, and only then looks for it on the shelf.
  */
-
-/** The two brokers. Each works on one blockchain and gets a part of the cap. */
-export const MARKETS = {
-  HARARE: { name: "Harare", chain: "Stellar" },
-  WORLD: { name: "The rest of the world", chain: "Arc" },
-} as const;
-export type Market = keyof typeof MARKETS;
-export const MARKET_IDS = Object.keys(MARKETS) as Market[];
 
 export type Share = {
   /** How the contracts name it: letters, digits and underscores. */
   id: string;
   name: string;
   exchange: string;
-  market: Market;
 };
 
 /** How the agent describes a company it found. */
 export type Company = { name: string; isins: string[] };
 
 /**
- * The Harare broker's six companies, all on the Victoria Falls Stock Exchange,
- * with their closes of 24 Dec 2026 in US dollars from
- * https://africanfinancials.com/victoria-falls-stock-exchange-share-prices/
- */
-export const HARARE_PRICES: Record<string, { name: string; price: number }> = {
-  SIM: { name: "Simbisa Brands", price: 0.5525 },
-  INN: { name: "Innscor Africa", price: 1.4195 },
-  AXIA: { name: "Axia Corporation", price: 0.1735 },
-  FCA: { name: "First Capital Bank", price: 0.158 },
-  SCIL: { name: "Seed Co International", price: 0.3848 },
-  TSL: { name: "TSL", price: 0.2056 },
-};
-const HARARE: Share[] = Object.entries(HARARE_PRICES).map(([id, { name }]) => ({
-  id,
-  name,
-  exchange: "Victoria Falls Stock Exchange",
-  market: "HARARE",
-}));
-
-/**
- * The world broker sells whatever exists as a real tokenized share. xStocks
+ * The broker sells whatever exists as a real tokenized share. xStocks
  * publishes that list, with prices, at https://docs.xstocks.fi
  */
 const XSTOCKS = "https://api.xstocks.fi/api/v2/public/assets";
@@ -82,7 +53,6 @@ async function load(): Promise<Listed[]> {
       id: a.symbol.replace(/x$/, "").replace(/[^A-Za-z0-9]/g, "_").toUpperCase(),
       name: a.name.replace(/ xStock$/, ""),
       exchange: a.underlying!.exchange!.name,
-      market: "WORLD",
       symbol: a.symbol,
       isin: a.underlyingIsin,
     }));
@@ -112,24 +82,26 @@ const plain = (name: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** The share of a company, from whichever broker has it. */
+/** The share of a company, if the broker has it. */
 export async function findShare({ name, isins }: Company): Promise<Share | null> {
   const wanted = plain(name);
   if (!wanted) return null;
-  const local = HARARE.find((s) => plain(s.name) === wanted);
-  if (local) return local;
   const shares = await world();
-  // An ISIN names one share exactly. Names only count if a single one matches.
-  const byIsin = shares.find((s) => s.isin && isins.includes(s.isin));
+  // An ISIN names one share exactly, but the AI can misremember one, so the
+  // names must have a word in common. Names alone count if a single one matches.
+  const words = new Set(wanted.split(" "));
+  const byIsin = shares.find(
+    (s) => s.isin && isins.includes(s.isin) && plain(s.name).split(" ").some((w) => words.has(w)),
+  );
   const byName = shares.filter((s) => plain(s.name) === wanted);
   const found = byIsin ?? (byName.length === 1 ? byName[0] : undefined);
   if (!found) return null;
-  const { id, name: full, exchange, market } = found;
-  return { id, name: full, exchange, market };
+  const { id, name: full, exchange } = found;
+  return { id, name: full, exchange };
 }
 
 export async function shareById(id: string): Promise<Share | null> {
-  return HARARE.find((s) => s.id === id) ?? (await world()).find((s) => s.id === id) ?? null;
+  return (await world()).find((s) => s.id === id) ?? null;
 }
 
 export type Quote =
@@ -138,7 +110,7 @@ export type Quote =
   | { price: null; opensAt: string | null };
 
 /** The latest price in dollars or, while there is none, when the market opens. */
-export async function worldQuote(id: string): Promise<Quote> {
+export async function latestQuote(id: string): Promise<Quote> {
   const share = (await world()).find((s) => s.id === id);
   if (!share) throw new Error(`${id} is not on the list`);
   const url = `${XSTOCKS}/${encodeURIComponent(share.symbol)}`;

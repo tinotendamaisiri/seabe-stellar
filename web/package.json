@@ -10,10 +10,9 @@
     "typecheck": "tsc --noEmit",
     "keys": "tsx scripts/keys.ts",
     "deploy:testnet": "tsx scripts/deploy.ts",
-    "seed": "tsx scripts/seed.ts",
     "smoke": "tsx scripts/smoke.ts",
     "arc": "tsx scripts/arc-setup.ts",
-    "shops": "tsx scripts/shops.ts"
+    "apps": "tsx scripts/apps.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

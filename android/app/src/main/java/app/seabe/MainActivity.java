@@ -13,11 +13,14 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.HashSet;
+import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONException;
 
 /**
  * Shows Seabe's website and gives it the one thing a website can't have: how
- * long each app on this phone was used. Every other page opens in the browser,
+ * much each app on this phone was used. Every other page opens in the browser,
  * so nobody else's page can ask for it.
  */
 public class MainActivity extends Activity {
@@ -74,10 +77,8 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.dispatchEvent(new Event('seabe-phone'))", null);
     }
 
-    @Override
-    public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+    private void open(String settings) {
+        startActivity(new Intent(settings));
     }
 
     /** What the website can ask this phone. */
@@ -100,7 +101,42 @@ public class MainActivity extends Activity {
             try {
                 startActivity(page.setData(Uri.fromParts("package", getPackageName(), null)));
             } catch (ActivityNotFoundException onlyTheList) {
-                startActivity(page.setData(null));
+                open(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+            }
+        }
+
+        /** Whether tokens are being counted in the AI apps on this phone. */
+        @JavascriptInterface
+        public boolean isCounting() {
+            return TokenReader.isOn();
+        }
+
+        /** Opens the phone's page to switch the token counter on or off. */
+        @JavascriptInterface
+        public void openCounter() {
+            open(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        }
+
+        /** Which apps to count tokens in, as a JSON list of their ids. */
+        @JavascriptInterface
+        public void countIn(String ids) {
+            try {
+                JSONArray list = new JSONArray(ids);
+                Set<String> apps = new HashSet<>();
+                for (int i = 0; i < list.length(); i++) apps.add(list.getString(i));
+                TokenReader.countIn(MainActivity.this, apps);
+            } catch (JSONException bad) {
+                // Keep counting in the apps we already have.
+            }
+        }
+
+        /** The tokens counted on one day, as JSON: [{"app", "id", "tokens"}]. */
+        @JavascriptInterface
+        public String tokensOn(String date) {
+            try {
+                return TokenReader.on(MainActivity.this, LocalDate.parse(date)).toString();
+            } catch (DateTimeParseException | JSONException bad) {
+                return "[]";
             }
         }
 

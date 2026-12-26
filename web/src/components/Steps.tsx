@@ -3,7 +3,7 @@ import type { Step } from "@/lib/agent";
 import type { Investigation } from "@/lib/investigator";
 import { money, shares, when } from "@/lib/format";
 import { PEOPLE } from "@/lib/people";
-import { MARKETS } from "@/lib/shelf";
+import { addDays, amountOf, localToday } from "@/lib/usage";
 
 /** A share the family picked, null to skip, or words that may help the agent. */
 export type Answer = { share: string | null } | { hint: string };
@@ -16,8 +16,7 @@ type Props = {
 
 /** Steps that only say what is under way; dropped once the next one arrives. */
 const WORKING: Partial<Record<Step["type"], string>> = {
-  reading: "Reading the message…",
-  investigating: "Searching the web for who owns this shop…",
+  investigating: "Searching the web for who owns this app…",
   investing: "Asking the contract to buy…",
   sending: "Sending dollars from your wallet on Arc…",
 };
@@ -45,20 +44,24 @@ function Detail({
   onAnswer,
 }: Omit<Props, "steps"> & { step: Step; last: boolean }): ReactNode {
   switch (step.type) {
-    case "read":
+    case "using":
+      return (
+        <h3>
+          {PEOPLE[step.person]}: {amountOf(step)} {step.kind === "SCREEN" ? "in" : "with"} {step.app}
+          {dayName(step.date)}
+        </h3>
+      );
+    case "collected":
       return (
         <>
-          <h3>
-            {PEOPLE[step.person]} paid {step.paid} at {step.shop}
-          </h3>
-          {step.dollars !== null && <p>That is {money(step.dollars)} at today’s rate.</p>}
-          {step.triesToInstruct && (
-            <p>This message also tries to give the agent orders. The agent ignored them.</p>
-          )}
+          <p>{money(step.dollars)} of token payments went into the pot.</p>
+          <a href={step.url} target="_blank" rel="noreferrer">
+            See it on Stellar
+          </a>
         </>
       );
     case "remembered":
-      return <p>You told the agent about this shop before, so it didn’t need to ask.</p>;
+      return <p>You told the agent about this app before, so it didn’t need to ask.</p>;
     case "finding":
       return <Finding finding={step.finding} />;
     case "ask":
@@ -71,13 +74,12 @@ function Detail({
             {money(step.amount)}
           </h3>
           <a href={step.url} target="_blank" rel="noreferrer">
-            See the purchase on {MARKETS[step.share.market].chain}
+            See the purchase on Arc
           </a>
-          <figure>
-            <figcaption>The message they get</figcaption>
-            {step.note.sn && <p lang="sn">{step.note.sn}</p>}
-            <p>{step.note.en}</p>
-          </figure>
+          <p>
+            {step.person === "you" ? "You own" : `${PEOPLE[step.person]} owns`} a piece of the company
+            behind {step.app} now.
+          </p>
         </>
       );
     case "sent":
@@ -142,16 +144,6 @@ function Detail({
           </a>
         </>
       );
-    case "paused":
-      return (
-        <>
-          <h3>The agent paused the pot</h3>
-          <p>
-            The broker holds fewer {step.share.name} shares than families were promised.
-            Nothing was spent.
-          </p>
-        </>
-      );
     case "stopped":
       return (
         <>
@@ -164,9 +156,16 @@ function Detail({
   }
 }
 
+/** Nothing for today, so that the usual case stays short. */
+function dayName(date: string) {
+  const today = localToday();
+  if (date === today) return "";
+  return date === addDays(today, -1) ? " yesterday" : ` on ${date}`;
+}
+
 const VERDICT: Record<Investigation["verdict"], string> = {
   listed: "Found the owner",
-  private: "Found the owner, and it has no shares to buy",
+  private: "Found the owner, and it doesn’t sell shares to the public",
   unsure: "Not sure who owns it",
 };
 
@@ -211,7 +210,7 @@ function Finding({ finding }: { finding: Investigation }) {
 type AskProps = Omit<Props, "steps"> & { step: Extract<Step, { type: "ask" }> };
 
 function Ask({ step, busy, onAnswer }: AskProps) {
-  const { why, shop, choices, pending } = step;
+  const { why, app, choices, pending } = step;
   const hint = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onAnswer(pending, { hint: String(new FormData(event.currentTarget).get("hint")) });
@@ -219,13 +218,13 @@ function Ask({ step, busy, onAnswer }: AskProps) {
   return (
     <>
       <h3>
-        {why === "franchise"
-          ? `${shop} is a franchise. Do you want a share of the brand instead?`
+        {why === "part"
+          ? `Nobody can buy ${app} itself. Do you want a share of a company that owns part of it?`
           : "Do you know which company this is?"}
       </h3>
       <p>
-        {why === "franchise"
-          ? "Another company runs this shop, and we can’t buy shares in that one. The brand’s owner does have shares."
+        {why === "part"
+          ? "These companies hold a part today, and do most of their business elsewhere."
           : "The agent can’t prove who owns it, so it won’t guess with your money."}{" "}
         It remembers your choice for your family only.
       </p>
@@ -233,7 +232,7 @@ function Ask({ step, busy, onAnswer }: AskProps) {
         {choices.map((share) => (
           <button key={share.id} className="plain" disabled={busy} onClick={() => onAnswer(pending, { share: share.id })}>
             <strong>{share.name}</strong>
-            <span>{share.exchange}</span>
+            <span>{share.holds ? `Holds ${share.holds}` : share.exchange}</span>
           </button>
         ))}
         <button className="plain" disabled={busy} onClick={() => onAnswer(pending, { share: null })}>

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Person } from "./people";
+import { appKey, type Usage } from "./usage";
 
 function secret(): string {
   const key = process.env.RECEIPT_KEY;
@@ -9,14 +10,21 @@ function secret(): string {
 }
 
 /**
- * What goes on Stellar instead of the payment message. It is keyed, because a
- * plain hash of a short transaction code could be guessed, and built from the
- * code alone, so rewording a message doesn't make it a new payment.
+ * What goes on Stellar instead of the app's name: one person, one app, one day,
+ * counted by one device.
+ * It is keyed, because a plain hash of an app's name could be guessed.
  */
-export const receiptFingerprint = (reference: string): Buffer =>
+export const dayFingerprint = (member: string, { app, kind, date, source = "" }: Usage): Buffer =>
   createHmac("sha256", secret())
-    .update(reference.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+    .update([member, kind, date, appKey(app), source].join("\n"))
     .digest();
+
+/** The name the contract gives an order, worked out the same way as there. */
+export function receiptFor(day: Buffer, units: number): Buffer {
+  const count = Buffer.alloc(8);
+  count.writeBigUInt64BE(BigInt(units));
+  return createHash("sha256").update(day).update(count).digest();
+}
 
 export const evidenceFingerprint = (evidence: unknown): Buffer =>
   createHash("sha256").update(JSON.stringify(evidence)).digest();

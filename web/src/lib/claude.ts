@@ -3,10 +3,11 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getVercelOidcToken } from "@vercel/oidc";
 import type { z } from "zod";
 
-/** Quick, cheap work: reading a message. */
+/**
+ * One small model does all of the work. On eight apps from six countries it
+ * named the same owners as Sonnet, at about a quarter of the price.
+ */
 export const FAST = "anthropic/claude-haiku-5.5";
-/** The hard part: working out who really owns a shop. */
-export const DEEP = "anthropic/claude-opus-5.6";
 
 /** Claude through the Vercel AI Gateway, signed in as this Vercel project. */
 async function claude() {
@@ -19,7 +20,7 @@ export async function ask<S extends z.ZodType>(options: {
   model: string;
   schema: S;
   system: string;
-  prompt: string;
+  prompt: string | Anthropic.ContentBlockParam[];
   effort?: "low" | "medium" | "high";
   tools?: Anthropic.ToolUnion[];
 }): Promise<{ value: z.infer<S>; content: Anthropic.ContentBlock[] }> {

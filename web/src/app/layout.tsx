@@ -8,7 +8,7 @@ import { Awning } from "@/components/Awning";
 
 export const metadata: Metadata = {
   title: "Seabe",
-  description: "One pot for a family in different countries. When someone pays a shop, they get a small share of the company behind it.",
+  description: "Turns the time you spend in apps and the AI tokens you use into shares in the companies behind them, from one family pot.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -29,8 +29,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </header>
         <main>{children}</main>
         <footer>
-          Share list and prices from <a href="https://xstocks.fi">xStocks</a>.{" "}
-          <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>.
+          Share list and prices from <a href="https://xstocks.fi">xStocks</a>.
         </footer>
       </body>
     </html>

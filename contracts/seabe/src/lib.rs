@@ -210,6 +210,7 @@ enum DataKey {
 #[contractclient(name = "InboxClient")]
 pub trait InboxInterface {
     fn sweep(env: Env, token: Address) -> i128;
+    fn settle(env: Env, channel: Address, amount: i128, sig: BytesN<64>);
 }
 
 #[contractclient(name = "MessengerClient")]
@@ -582,23 +583,29 @@ impl Seabe {
     /// Credits the plan with whatever has arrived at its deposit address. Safe
     /// for anyone to call, because the money can't go anywhere else.
     pub fn collect(env: Env, id: u32) -> Result<i128, Error> {
-        let mut plan = plan(&env, id)?;
-        let inbox = inbox(&env, id);
-        let address = inbox.deployed_address();
+        let plan = plan(&env, id)?;
+        let address = inbox(&env, id).deployed_address();
         if token::Client::new(&env, &plan.token).balance(&address) == 0 {
             return Err(Error::NothingToCollect);
         }
-        if !address.exists() {
-            inbox.deploy_contract(
-                ContractExecutable::Wasm(config(&env).inbox_wasm),
-                (env.current_contract_address(),),
-            );
-        }
-        let amount = InboxClient::new(&env, &address).sweep(&plan.token);
-        plan.balance += amount;
-        save(&env, &DataKey::Plan(id), &plan);
-        Collected { id, amount }.publish(&env);
-        Ok(amount)
+        credit(&env, id, plan, &open_inbox(&env, id))
+    }
+
+    /// Collects token-by-token payments. Whoever uses an AI tool signs a new
+    /// total every few seconds, away from the blockchain and without fees; this
+    /// brings in everything the latest signature covers, in one transaction.
+    /// The channel must name this plan's deposit address as its recipient.
+    pub fn settle(
+        env: Env,
+        id: u32,
+        channel: Address,
+        total: i128,
+        sig: BytesN<64>,
+    ) -> Result<i128, Error> {
+        let plan = plan(&env, id)?;
+        let inbox = open_inbox(&env, id);
+        inbox.settle(&channel, &total, &sig);
+        credit(&env, id, plan, &inbox)
     }
 
     pub fn get_config(env: Env) -> Config {
@@ -643,6 +650,31 @@ fn inbox(env: &Env, id: u32) -> DeployerWithAddress {
     salt[28..].copy_from_slice(&id.to_be_bytes());
     env.deployer()
         .with_current_contract(BytesN::from_array(env, &salt))
+}
+
+/// The contract at the plan's deposit address, put there on first use.
+fn open_inbox(env: &Env, id: u32) -> InboxClient<'_> {
+    let inbox = inbox(env, id);
+    let address = inbox.deployed_address();
+    if !address.exists() {
+        inbox.deploy_contract(
+            ContractExecutable::Wasm(config(env).inbox_wasm),
+            (env.current_contract_address(),),
+        );
+    }
+    InboxClient::new(env, &address)
+}
+
+/// Moves what the deposit address holds into the pot.
+fn credit(env: &Env, id: u32, mut plan: Plan, inbox: &InboxClient) -> Result<i128, Error> {
+    let amount = inbox.sweep(&plan.token);
+    if amount == 0 {
+        return Err(Error::NothingToCollect);
+    }
+    plan.balance += amount;
+    save(env, &DataKey::Plan(id), &plan);
+    Collected { id, amount }.publish(env);
+    Ok(amount)
 }
 
 /// Works out what the new use is worth, applies every limit and takes the money

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Starts out able to see only Seabe. The AI apps on this phone are added once
+     Seabe knows which they are. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged|typeViewTextChanged|typeViewScrolled"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/token_reader_about"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="200"
+    android:packageNames="app.seabe"
+    android:settingsActivity="app.seabe.MainActivity" />

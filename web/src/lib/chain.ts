@@ -8,7 +8,7 @@ import {
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
-import type { Market } from "./shelf";
+import type { Kind } from "./usage";
 
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const NETWORK = Networks.TESTNET;
@@ -25,11 +25,14 @@ export const server = new rpc.Server(RPC_URL);
 
 /** Contract maps arrive as lists of pairs. */
 type Pairs<K, V> = [K, V][];
+/** What `per` units of one kind of use earn, up to `daily_max` units per app and day. */
+export type Rate = { price: bigint; per: number; daily_max: bigint };
+/** The contract could split the cap over several markets. Every share is in this one. */
+export const MARKET = "WORLD";
 export type Rule = {
-  match_bps: number;
+  rates: Pairs<Kind, Rate>;
   period_cap: bigint;
-  max_purchase: bigint;
-  split: Pairs<Market, number>;
+  split: Pairs<string, number>;
 };
 export type Plan = {
   sponsor: string;
@@ -42,33 +45,47 @@ export type Plan = {
   started_at: bigint;
   period: bigint;
   spent: bigint;
-  spent_by_market: Pairs<Market, bigint>;
   spent_by_member: Pairs<string, bigint>;
   paused: boolean;
 };
 const find = <K, V>(pairs: Pairs<K, V>, key: K, otherwise: V) =>
   new Map(pairs).get(key) ?? otherwise;
 
-/** One market's part of the monthly cap, and what is used of it. */
-export const marketPart = ({ rule, spent_by_market }: Plan, market: Market) => ({
-  cap: (rule.period_cap * BigInt(find(rule.split, market, 0))) / 10_000n,
-  spent: find(spent_by_market, market, 0n),
-});
-
 export const memberPart = ({ member_caps, spent_by_member }: Plan, member: string) => ({
   cap: new Map(member_caps).get(member) ?? null,
   spent: find(spent_by_member, member, 0n),
 });
 
-/** What a member can still use in a market this month, as in `Plan::left`. */
-export function leftFor(plan: Plan, member: string, market: Market): bigint {
-  const part = marketPart(plan, market);
+const least = (a: bigint, b: bigint) => (a < b ? a : b);
+
+/** What a member can still use this month, as in `Plan::left`. */
+export function leftFor(plan: Plan, member: string): bigint {
   const own = memberPart(plan, member);
-  return [
-    plan.rule.period_cap - plan.spent,
-    part.cap - part.spent,
-    (own.cap ?? plan.rule.period_cap) - own.spent,
-  ].reduce((a, b) => (a < b ? a : b));
+  return least(plan.rule.period_cap - plan.spent, (own.cap ?? plan.rule.period_cap) - own.spent);
+}
+
+/**
+ * What the contract would pay for a day's use, or why it would refuse, worked
+ * out as in `spend`. The contract decides; this only saves pointless work.
+ */
+export function worth(
+  plan: Plan,
+  member: string,
+  kind: Kind,
+  units: bigint,
+  counted: bigint,
+): bigint | "PlanPaused" | "NoRate" | "AlreadyCounted" | "DailyMaxReached" | "CapReached" {
+  if (plan.paused) return "PlanPaused";
+  const rate = new Map(plan.rule.rates).get(kind);
+  if (!rate) return "NoRate";
+  if (units <= counted) return "AlreadyCounted";
+  const fresh = least(units, rate.daily_max) - least(counted, rate.daily_max);
+  if (fresh === 0n) return "DailyMaxReached";
+  const left = leftFor(plan, member);
+  if (left <= 0n) return "CapReached";
+  const amount = least((fresh * rate.price) / BigInt(rate.per), left);
+  // Dollars travel with 6 decimals, one fewer than Stellar has.
+  return amount - (amount % 10n);
 }
 
 export type Listing = { price: bigint; held: bigint; issued: bigint; updated_at: bigint };
@@ -79,8 +96,8 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   2: "InvalidAmount",
   3: "InvalidRule",
   4: "PlanPaused",
-  5: "ReceiptUsed",
-  6: "PurchaseTooLarge",
+  5: "AlreadyCounted",
+  6: "DailyMaxReached",
   7: "CapReached",
   8: "NotEnoughFunds",
   9: "NotListed",
@@ -91,6 +108,7 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   14: "NothingToCollect",
   15: "NotInFamily",
   16: "UnknownMarket",
+  17: "NoRate",
 };
 
 /** The contract said no. `code` is one of the names above. */
@@ -167,9 +185,13 @@ async function assemble(
   return c[method](args);
 }
 
-export async function read<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function read<T>(
+  method: string,
+  args: Record<string, unknown> = {},
+  contractId?: string,
+): Promise<T> {
   try {
-    return outcome(await assemble(method, args)) as T;
+    return outcome(await assemble(method, args, undefined, contractId)) as T;
   } catch (error) {
     throw error instanceof ContractRefusal ? error : refusal(String((error as Error).message));
   }
@@ -241,7 +263,8 @@ async function send<T>(
 }
 
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
-export const explorerContract = `https://stellar.expert/explorer/testnet/contract/${deployment.contractId}`;
+export const explorerContractAt = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
+export const explorerContract = explorerContractAt(deployment.contractId);
 
 /** An account must exist before it can approve anything, so make it one. */
 export async function ensureAccount(publicKey: string): Promise<void> {

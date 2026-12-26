@@ -1,27 +1,26 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import deployment from "@/deployment.json";
-import { explorerTx, usd, write } from "@/lib/chain";
+import { explorerTx, MARKET, type Rate, usd, write } from "@/lib/chain";
 import { readFamily } from "@/lib/family";
 import { memberKey } from "@/lib/fingerprint";
 import { slowDown, tooMany } from "@/lib/limit";
 import { PERSON_IDS } from "@/lib/people";
-import type { Market } from "@/lib/shelf";
 import { getSession, setSession } from "@/lib/session";
+import type { Kind } from "@/lib/usage";
 
 export const maxDuration = 60;
 
 const Rule = z.object({
-  matchPercent: z.number().min(1).max(10),
+  centsPerHour: z.number().min(1).max(500),
+  hoursPerDay: z.number().min(0.5).max(8),
+  /** For every thousand AI tokens. */
+  centsPerThousand: z.number().min(0.01).max(10),
+  tokensPerDay: z.number().int().min(1_000).max(10_000_000),
   monthlyCap: z.number().min(1).max(20),
-  maxPurchase: z.number().min(10).max(500),
-  /** Percent of the cap for shares in Harare. The rest of the world gets the rest. */
-  hararePercent: z.number().int().min(0).max(100),
-  /** Start empty and bring dollars over from the other blockchain. */
-  crossChain: z.boolean(),
 });
 
-const DEPOSIT = 20;
+const minutes = (hours: number) => BigInt(Math.round(hours * 60));
 
 export async function GET() {
   const session = await getSession();
@@ -35,21 +34,21 @@ export async function POST(request: Request) {
   if (await tooMany("plan", 10, 30)) return slowDown();
 
   const salt = randomBytes(16).toString("hex");
-  const { crossChain } = rule.data;
+  const { centsPerHour, hoursPerDay, centsPerThousand, tokensPerDay, monthlyCap } = rule.data;
   const { value: planId, hash } = await write<number>("sponsor", "create_plan", {
     sponsor: deployment.sponsor,
     members: PERSON_IDS.map((person) => memberKey(salt, person).publicKey()),
-    token: crossChain ? deployment.usdc : deployment.token,
+    token: deployment.usdc,
     rule: {
-      match_bps: Math.round(rule.data.matchPercent * 100),
-      period_cap: usd(rule.data.monthlyCap),
-      max_purchase: usd(rule.data.maxPurchase),
-      split: new Map<Market, number>([
-        ["HARARE", rule.data.hararePercent * 100],
-        ["WORLD", (100 - rule.data.hararePercent) * 100],
+      rates: new Map<Kind, Rate>([
+        ["SCREEN", { price: usd(centsPerHour / 100), per: 60, daily_max: minutes(hoursPerDay) }],
+        ["TOKENS", { price: usd(centsPerThousand / 100), per: 1_000, daily_max: BigInt(tokensPerDay) }],
       ]),
+      period_cap: usd(monthlyCap),
+      split: new Map([[MARKET, 10_000]]),
     },
-    deposit: crossChain ? 0n : usd(DEPOSIT),
+    // It starts empty. Dollars come over from the sponsor's wallet when needed.
+    deposit: 0n,
   });
   const session = { planId, salt, memory: {} };
   await setSession(session);

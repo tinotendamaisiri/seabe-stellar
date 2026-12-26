@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="token_reader">Seabe token counter</string>
+    <string name="token_reader_about">Counts the AI tokens in your AI chat apps, such as the messages you send and the answers you get, so that your family pot can invest for them. Seabe sees only the screens of your AI apps. It keeps a number per app and day. Your words are not stored and never leave this phone. You can switch this off here at any time.</string>
+</resources>

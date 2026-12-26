@@ -19,6 +19,9 @@ export async function POST(request: Request) {
   }
   if (await tooMany("limit", 20, 15)) return slowDown();
   const { person, dollars } = body.data;
+  if (session.person && session.person !== person) {
+    return Response.json({ error: "This phone can only change its own limit." }, { status: 403 });
+  }
   const member = memberKey(session.salt, person);
   await ensureAccount(member.publicKey());
   const { hash } = await write(

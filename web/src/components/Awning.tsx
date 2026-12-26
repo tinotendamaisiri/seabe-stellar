@@ -1,4 +1,4 @@
-/** Seabe's mark: a shop awning where one stripe is yours. */
+/** Seabe's mark: an awning where one stripe is yours. */
 export function Awning({ stripes = 5, mine = 3, className }: {
   stripes?: number;
   mine?: number;

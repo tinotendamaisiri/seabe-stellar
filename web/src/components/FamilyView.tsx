@@ -5,10 +5,12 @@ import type { Step } from "@/lib/agent";
 import type { Family } from "@/lib/family";
 import { money, shares, when } from "@/lib/format";
 import { PEOPLE, type Person } from "@/lib/people";
-import { MARKETS } from "@/lib/shelf";
+import { phone } from "@/lib/phone";
+import { amountOf, localToday, type Usage } from "@/lib/usage";
 import { type Held, hold, later, loadHeld, saveHeld } from "@/lib/waiting";
 import { MemberLimit } from "./MemberLimit";
-import { Purchase } from "./Purchase";
+import { PhonePanel } from "./PhonePanel";
+import { Sources } from "./Sources";
 import { type Answer, Steps } from "./Steps";
 
 type Props = { family: Family; onChange: (family: Family) => void; onRestart: () => void };
@@ -41,7 +43,7 @@ async function* readSteps(url: string, body: unknown): AsyncGenerator<Step> {
 }
 
 export function FamilyView({ family, onChange, onRestart }: Props) {
-  const [person, setPerson] = useState<Person>("mom");
+  const [person, setPerson] = useState<Person>(family.me ?? "you");
   const [steps, setSteps] = useState<Step[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,8 +62,13 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     setHeld(next);
   }
 
-  /** `order` is the waiting purchase being tried again, if this is one. */
-  async function follow(url: string, body: unknown, before: Step[], order?: string) {
+  /** `order` is the waiting order being tried again, if this is one. */
+  async function follow(url: string, body: unknown, before: Step[], order?: string): Promise<Step[]> {
+    let all = before;
+    const add = (step: Step) => {
+      all = [...all, step];
+      setSteps(all);
+    };
     setBusy(true);
     setError("");
     setSteps(before);
@@ -69,21 +76,22 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     try {
       let transfer = "";
       for await (const step of readSteps(url, body)) {
-        setSteps((all) => [...all, step]);
+        add(step);
         if ("transfer" in step) transfer = step.transfer;
         if (step.type === "waiting") keep(hold(loadHeld(family.planId), step));
         else if (order) keep(loadHeld(family.planId).filter((h) => h.order !== order));
       }
-      if (transfer) await waitFor(transfer);
+      if (transfer) await waitFor(transfer, add);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(false);
+    return all;
   }
 
   /** Follows dollars until they land, and on to the next transfer if there is one. */
-  async function waitFor(first: string) {
+  async function waitFor(first: string, add: (step: Step) => void) {
     let transfer = first;
     localStorage.setItem(TRANSFER, transfer);
     let started = Date.now();
@@ -95,7 +103,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
       let next: string | undefined;
       for await (const step of readSteps("/api/arrive", { transfer })) {
         next = "transfer" in step ? step.transfer : (next ?? "");
-        setSteps((all) => [...all, step]);
+        add(step);
       }
       if (next === undefined) continue; // still on its way
       transfer = next;
@@ -110,7 +118,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     const transfer = localStorage.getItem(TRANSFER);
     if (!transfer) return;
     setBusy(true);
-    waitFor(transfer)
+    waitFor(transfer, (step) => setSteps((all) => [...all, step]))
       .then(refresh)
       .catch((e: Error) => {
         localStorage.removeItem(TRANSFER);
@@ -136,8 +144,22 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     return () => clearInterval(timer);
   }, [held, busy]);
 
+  /** One after another, because each may need dollars from the other blockchain. */
+  async function use(usages: Usage[]) {
+    let before: Step[] = [];
+    for (const usage of usages) {
+      const { app, storeId, models, kind, units, date } = usage;
+      const body = { person, today: localToday(), usage: { app, storeId, models, kind, units, date } };
+      before = await follow("/api/usage", body, before);
+    }
+  }
+
   const answer = (pending: string, answer: Answer) =>
-    void follow("/api/answer", { pending, answer }, steps.filter((s) => s.type !== "ask"));
+    void follow(
+      "/api/answer",
+      { pending, answer },
+      steps.filter((s) => s.type !== "ask" || s.pending !== pending),
+    );
 
   async function control(action: "pause" | "resume" | "withdraw") {
     setBusy(true);
@@ -163,7 +185,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
       <section className="mom">
         <h1>
           {total > 0
-            ? `Your family owns ${money(total)} of the places it shops`
+            ? `Your family owns ${money(total)} of what it scrolls`
             : "Your family doesn’t own a share yet"}
         </h1>
         <div className="people">
@@ -190,7 +212,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
               {held.map((h) => (
                 <li key={h.order}>
                   <span>
-                    <strong>{h.share.name}</strong>, {money(h.dollars)} for {PEOPLE[h.person]}.{" "}
+                    <strong>{h.share.name}</strong>, {money(h.dollars)} for {PEOPLE[h.person]}’s {h.app}.{" "}
                     {h.opensAt ? `Opens ${when(h.opensAt)}.` : "Waiting for its first price."}
                   </span>
                   <button
@@ -215,42 +237,42 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
       <aside className="yours">
         <h2>The family pot</h2>
         <p>
-          It matches {family.matchPercent}% of what anyone spends, up to {money(family.monthlyCap)} a
-          month, for purchases up to {money(family.maxPurchase)}.
-        </p>
-        {family.markets
-          .filter(({ cap }) => cap > 0)
-          .map(({ market, cap, spent }) => (
-            <div key={market} className="part">
-              <p>
-                <strong>{MARKETS[market].name}</strong> {money(spent)} of {money(cap)}
-              </p>
-              <div className="meter" aria-hidden="true">
-                <i style={{ width: `${Math.min(100, (spent / cap) * 100)}%` }} />
-              </div>
-            </div>
+          {family.rates.map(({ kind, dollars, per, dailyMax }) => (
+            <span key={kind}>
+              {money(dollars)} for {kind === "SCREEN" ? "an hour in an app" : `every ${per.toLocaleString("en-US")} AI tokens`}
+              , up to {amountOf({ kind, units: dailyMax })} a day.{" "}
+            </span>
           ))}
+        </p>
+        <div className="part">
+          <p>
+            <strong>This month</strong> {money(family.spent)} of {money(family.monthlyCap)}
+          </p>
+          <div className="meter" aria-hidden="true">
+            <i style={{ width: `${Math.min(100, (family.spent / family.monthlyCap) * 100)}%` }} />
+          </div>
+        </div>
         <p>
-          {money(family.balance)} is in the pot on Stellar.
-          {family.crossChain && " The rest stays in your own wallet on Arc until a purchase needs it."}
+          {money(family.balance)} is in the pot on Stellar. The rest stays in the sponsor’s own
+          wallet on Arc until someone earns a share.
         </p>
         {family.paused && <p className="error">Paused. The contract won’t spend anything.</p>}
+        {!family.me && (
         <div className="row">
           <button className="plain" disabled={busy} onClick={() => control(family.paused ? "resume" : "pause")}>
             {family.paused ? "Resume" : "Pause"}
           </button>
-          {family.crossChain && (
-            <button className="plain" disabled={busy} onClick={() => void follow("/api/fund", {}, [])}>
-              Send $0.50 ahead
-            </button>
-          )}
+          <button className="plain" disabled={busy} onClick={() => void follow("/api/fund", {}, [])}>
+            Send $0.50 ahead
+          </button>
           <button className="plain" disabled={busy || family.balance === 0} onClick={() => control("withdraw")}>
             Take my money back
           </button>
           <button className="plain" disabled={busy} onClick={onRestart}>
-            New rule
+            New pot
           </button>
         </div>
+        )}
         {receipt && (
           <p>
             Done. <a href={receipt} target="_blank" rel="noreferrer">See it on Stellar</a>
@@ -258,12 +280,17 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
         )}
       </aside>
 
-      <Purchase
-        busy={busy}
-        person={person}
-        onPerson={setPerson}
-        onSend={(body) => void follow("/api/message", body, [])}
-      />
+      {phone() ? (
+        <PhonePanel planId={family.planId} busy={busy} onUse={(usages) => void use(usages)} />
+      ) : (
+        <Sources
+          person={person}
+          canChoose={!family.me}
+          busy={busy}
+          onPerson={setPerson}
+          onUse={(usages) => void use(usages)}
+        />
+      )}
 
       <section className="trail" ref={trail} aria-live="polite">
         <h2>What the agent did</h2>

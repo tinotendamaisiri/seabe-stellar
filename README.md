@@ -103,7 +103,7 @@ The agent calls Claude Haiku 5.5 through the Vercel AI Gateway. Set `AI_GATEWAY_
 
 `scripts/pack.sh` builds the three downloads: the helper, the add-on and the Android app. It needs
 Gradle and the Android SDK. `channel/channel.wasm` is a build of Stellar's own payment channel, under
-its Apache 2.0 license. The helper counts with [ccusage](https://github.com/ryoppippi/ccusage).
+its Apache 2.0 license. The helper counts with [ccusage](https://github.com/ccusage/ccusage).
 
 ## What this doesn't do yet
 

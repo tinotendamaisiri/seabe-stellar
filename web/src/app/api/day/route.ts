@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const person = session.person ?? query.data.person;
   const totals = await readDay(session, person, query.data.date);
   return Response.json({
-    totals: totals.map(({ name, usage: { kind, units }, counted }) => ({ name, kind, units, counted })),
+    totals: totals.map(({ names, usage: { kind, units }, counted }) => ({ name: names.join(", "), kind, units, counted })),
   });
 }
 

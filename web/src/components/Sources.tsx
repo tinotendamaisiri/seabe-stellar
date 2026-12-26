@@ -25,7 +25,7 @@ export function Sources({ person, canChoose, busy, onPerson, onUse }: Props) {
   const onMade = () => setMade((n) => n + 1);
   const people = Object.keys(PEOPLE) as Person[];
   return (
-    <section className="use">
+    <section className="use sources">
       <h2>Connect what you use</h2>
       {canChoose && (
         <div className="row" role="group" aria-label="Whose use">
@@ -62,14 +62,19 @@ export function Sources({ person, canChoose, busy, onPerson, onUse }: Props) {
       {way === "android" && (
         <>
           <p>
-            The Seabe app reads the time in every app on the phone, and counts tokens in AI chat
-            apps. Install it on the phone, then open the family link there.
+            The Seabe app reads the time in every app on the phone, and counts tokens in AI chats. It
+            reports by itself about once an hour.
           </p>
-          <p>
-            <a href="/seabe.apk" download>
-              Download Seabe for Android
-            </a>
-          </p>
+          <ol>
+            <li>
+              On the phone,{" "}
+              <a href="/seabe.apk" download>
+                download Seabe
+              </a>{" "}
+              and open the file to install it.
+            </li>
+            <li>Get the family link here, and paste it on the first page of the app.</li>
+          </ol>
           <Connect
             {...{ person, onMade }}
             key={`android-${person}`}

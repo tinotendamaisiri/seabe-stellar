@@ -1,21 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { Family } from "@/lib/family";
 import { FamilyView } from "./FamilyView";
 import { Phone } from "./Phone";
 import { RuleForm } from "./RuleForm";
 
-/** A link like /#join=… makes this phone one family member's own. */
-async function joinFromLink() {
-  const key = location.hash.match(/^#join=(.+)$/)?.[1];
-  if (!key) return;
-  history.replaceState(null, "", location.pathname);
-  await fetch("/api/keys", {
+const KEY = /#join=([\w-]+)/;
+
+/** A link like /#join=… makes this device one family member's own. */
+async function join(link: string) {
+  const key = link.match(KEY)?.[1];
+  if (!key) throw new Error("This isn’t a family link.");
+  const response = await fetch("/api/keys", {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ key }),
   });
+  if (!response.ok) throw new Error((await response.json()).error);
+}
+
+async function loadFamily(): Promise<Family | null> {
+  const response = await fetch("/api/plan");
+  if (!response.ok) throw new Error(String(response.status));
+  return (await response.json()).family;
+}
+
+/** For the app on a phone, where a link can only be pasted. */
+function JoinForm({ onJoined }: { onJoined: (family: Family | null) => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const link = String(new FormData(event.currentTarget).get("link"));
+    setBusy(true);
+    setError("");
+    try {
+      await join(link);
+      onJoined(await loadFamily());
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="join" onSubmit={submit}>
+      <label htmlFor="link">Does your family have a pot already? Paste your family link.</label>
+      <div className="row">
+        <input id="link" name="link" type="text" autoComplete="off" required />
+        <button className="plain" disabled={busy}>
+          Join
+        </button>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
+  );
 }
 
 export function App() {
@@ -23,10 +64,12 @@ export function App() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    joinFromLink()
-      .then(() => fetch("/api/plan"))
-      .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(({ family }) => setFamily(family))
+    const { hash } = location;
+    if (KEY.test(hash)) history.replaceState(null, "", location.pathname);
+    // A link that was switched off still leaves whatever this browser had.
+    (KEY.test(hash) ? join(hash).catch(() => {}) : Promise.resolve())
+      .then(loadFamily)
+      .then(setFamily)
       .catch(() => setFailed(true));
   }, []);
 
@@ -44,6 +87,7 @@ export function App() {
         </p>
         {failed && <p className="error">We can’t reach Stellar’s test network. Please reload the page.</p>}
         {family === null && <RuleForm onCreated={setFamily} />}
+        {family === null && <JoinForm onJoined={setFamily} />}
         {family === undefined && !failed && <p className="quiet">Loading your family…</p>}
       </div>
       <Phone />

@@ -53,7 +53,7 @@ export type Step =
   | { type: "sending"; dollars: number }
   | { type: "sent"; dollars: number; url: string; transfer: string }
   | { type: "arrived"; dollars: number; url: string }
-  | { type: "counted"; person: Person; companies: string[]; date: string }
+  | { type: "counted"; person: Person; apps: string[]; date: string }
   | { type: "collected"; dollars: number; url: string }
   | { type: "stopped"; code: string; reason: string };
 

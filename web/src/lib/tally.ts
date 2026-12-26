@@ -34,7 +34,7 @@ export type Seen = Clues & {
 export type Company<T> = {
   key: string;
   name: string;
-  items: (T & { role: Investigation["role"] })[];
+  items: (T & { role: Investigation["role"]; name: string })[];
   finding: Investigation;
 };
 
@@ -50,7 +50,7 @@ export async function byCompany<T extends Clues>(items: T[]) {
     const finding = findings[i];
     const key = finding.share?.id ?? choiceKey(item.app, finding);
     const company = found.get(key);
-    const known = { ...item, role: finding.role };
+    const known = { ...item, role: finding.role, name: finding.app };
     if (company) company.items.push(known);
     else found.set(key, { key, name: finding.owner ?? item.app, items: [known], finding });
   }
@@ -102,9 +102,11 @@ export async function* handleReport(
   const minutes = [];
   const tokens = [];
   const day: Day = (await readNote<Day>(member, noteAbout(date, device))) ?? {};
-  for (const { key, name, items } of companies) {
+  for (const { key, items } of companies) {
     const { app, storeId, models } = items[0];
-    day[key] = { name, app, storeId, models };
+    // The same service can go by several names on several devices.
+    const names = [...(day[key]?.names ?? []), ...items.map((item) => item.name)];
+    day[key] = { names: [...new Set(names)], app, storeId, models };
     // Someone who prompts an app is paid for by its tokens, not its minutes too.
     const seen = items.flatMap((item) => (item.tokens ? [] : (item.minutes ?? [])));
     if (seen.length > 0) {
@@ -117,7 +119,7 @@ export async function* handleReport(
   const from = source === "account" ? "account_1" : `${source}_${device}`;
   const note = makeNote(member, noteAbout(date, device), day);
   await write("agent", "report", { source: from, minutes, tokens, note });
-  yield { type: "counted", person, companies: companies.map(({ name }) => name), date };
+  yield { type: "counted", person, apps: companies.flatMap(({ items }) => items.map(({ name }) => name)), date };
 }
 
 /** Adds one chat to what an assistant counted before, because it only knows the chat it is in. */
@@ -134,14 +136,14 @@ export async function countChat(key: Key, date: string, tokens: number) {
 /** The browser that set up the pot has no key of its own. */
 const OWNER = "0";
 /** What one device saw on one day, by company. How much is in the contract. */
-type Day = Record<string, Clues & { name: string }>;
+type Day = Record<string, Clues & { names: string[] }>;
 
 const noteAbout = (date: string, device: string) => `day:${date}:${device}`;
 const fingerprint = (member: string, date: string, company: string, kind: Kind) =>
   dayFingerprint(member, { app: "", units: 0, kind, date, company });
 
 /** One company in someone's day, with every device added together. */
-export type Total = { name: string; usage: Usage; /** Paid for already. */ counted: number };
+export type Total = { names: string[]; usage: Usage; /** Paid for already. */ counted: number };
 
 export async function readDay(session: Session, person: Person, date: string): Promise<Total[]> {
   const member = memberKey(session.salt, person).publicKey();
@@ -151,9 +153,13 @@ export async function readDay(session: Session, person: Person, date: string): P
       readNote<Day>(member, noteAbout(date, device)),
     ),
   );
-  const companies = new Map(days.flatMap((day) => Object.entries(day ?? {})));
+  const companies: Day = {};
+  for (const [company, seen] of days.flatMap((day) => Object.entries(day ?? {}))) {
+    const names = [...(companies[company]?.names ?? []), ...seen.names];
+    companies[company] = { ...seen, names: [...new Set(names)] };
+  }
   const totals = await Promise.all(
-    [...companies].flatMap(([company, { name, ...clues }]) =>
+    Object.entries(companies).flatMap(([company, { names, ...clues }]) =>
       KINDS.map(async (kind) => {
         const day = fingerprint(member, date, company, kind);
         const [units, counted] = await Promise.all([
@@ -162,7 +168,7 @@ export async function readDay(session: Session, person: Person, date: string): P
             : read<[string, bigint][]>("get_reported", { day }).then(combine),
           read<bigint>("get_counted", { day }),
         ]);
-        return { name, usage: { ...clues, kind, units, date, company }, counted: Number(counted) };
+        return { names, usage: { ...clues, kind, units, date, company }, counted: Number(counted) };
       }),
     ),
   );

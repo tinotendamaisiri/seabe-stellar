@@ -218,7 +218,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
               {held.map((h) => (
                 <li key={h.order}>
                   <span>
-                    <strong>{h.share.name}</strong>, {money(h.dollars)} for {PEOPLE[h.person]}’s {h.app}.{" "}
+                    <strong>{h.share.name}</strong>, {money(h.dollars)} for {h.person === "you" ? "your" : `${PEOPLE[h.person]}’s`} {h.app}.{" "}
                     {h.opensAt ? `Opens ${when(h.opensAt)}.` : "Waiting for its first price."}
                   </span>
                   <button

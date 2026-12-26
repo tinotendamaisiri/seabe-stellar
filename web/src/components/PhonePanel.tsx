@@ -49,7 +49,7 @@ export function PhonePanel({ planId, person, onReported }: Props) {
 
   if (!allowed) {
     return (
-      <section className="use">
+      <section className="use phone">
         <h2>Let Seabe see your screen time</h2>
         <p>
           Android keeps track of when each app is open. With your permission, Seabe reads that for
@@ -64,7 +64,7 @@ export function PhonePanel({ planId, person, onReported }: Props) {
   }
   const accounts = Object.entries(JSON.parse(bridge.accounts()) as Record<string, boolean>);
   return (
-    <section className="use">
+    <section className="use phone">
       <h2>This phone</h2>
       <p>{reporting ? "Sending what this phone saw…" : "It reports about once an hour, even when Seabe is closed."}</p>
       {error && <p className="error" role="alert">{error}</p>}

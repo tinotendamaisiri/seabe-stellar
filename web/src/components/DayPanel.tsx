@@ -46,7 +46,7 @@ export function DayPanel({ planId, person, busy, version, onClose }: Props) {
   }, [planId, person, yesterday, busy, open]);
 
   return (
-    <section className="use">
+    <section className="use days">
       <h2>{person === "you" ? "Your" : `${PEOPLE[person]}’s`} days</h2>
       {[
         { title: "Today so far", date: today },

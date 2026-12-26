@@ -54,7 +54,7 @@ function Detail({
     case "counted":
       return (
         <h3>
-          Counted {PEOPLE[step.person]}’s time and tokens with {step.companies.join(", ")}
+          Counted {step.apps.join(", ")}
           {dayName(step.date)}
         </h3>
       );
@@ -169,7 +169,6 @@ function dayName(date: string) {
   if (date === today) return "";
   return date === addDays(today, -1) ? " yesterday" : ` on ${date}`;
 }
-
 
 function Finding({ finding }: { finding: Investigation }) {
   const { app, owner, verdict, reason, evidence } = finding;

@@ -3,13 +3,16 @@ use soroban_sdk::{
     symbol_short,
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    IntoVal,
+    vec, IntoVal,
 };
 
 const START: u64 = 1_000_000;
 /// Test dollars have 7 decimals, like USDC on Stellar.
 const USD: i128 = 10_000_000;
 const SIM: Symbol = symbol_short!("SIM");
+
+/// Built first by `stellar contract build`.
+const INBOX: &[u8] = include_bytes!("../../../target/wasm32v1-none/release/inbox.wasm");
 
 struct Setup {
     env: Env,
@@ -34,7 +37,8 @@ fn setup() -> Setup {
     let config = Config {
         agent: agent.clone(),
         broker: broker.clone(),
-        token: asset.address(),
+        tokens: vec![&env, asset.address()],
+        inbox_wasm: env.deployer().upload_contract_wasm(INBOX),
         max_price_age: 86_400,
     };
     let id = env.register(Seabe, (config,));
@@ -66,8 +70,13 @@ impl Setup {
         BytesN::from_array(&self.env, &[n; 32])
     }
     fn plan(&self, rule: Rule) -> u32 {
-        self.app
-            .create_plan(&self.sponsor, &self.member, &rule, &(20 * USD))
+        self.app.create_plan(
+            &self.sponsor,
+            &self.member,
+            &self.usd.address,
+            &rule,
+            &(20 * USD),
+        )
     }
     fn buy(&self, id: u32, receipt: u8, purchase: i128) -> Result<Investment, Error> {
         match self.app.try_invest(
@@ -304,7 +313,7 @@ fn one_plan_cannot_spend_another_plans_money() {
     let s = setup();
     let poor = s
         .app
-        .create_plan(&s.sponsor, &s.member, &rule(), &(USD / 20));
+        .create_plan(&s.sponsor, &s.member, &s.usd.address, &rule(), &(USD / 20));
     s.plan(rule());
     assert_eq!(s.buy(poor, 1, 5 * USD), Err(Error::NotEnoughFunds));
     s.app.top_up(&poor, &USD);
@@ -324,13 +333,111 @@ fn bad_rules_are_refused() {
     huge.max_purchase = i128::MAX;
     for bad in [none, over, no_cap, huge] {
         assert_eq!(
-            s.app.try_create_plan(&s.sponsor, &s.member, &bad, &USD),
+            s.app
+                .try_create_plan(&s.sponsor, &s.member, &s.usd.address, &bad, &USD),
             Err(Ok(Error::InvalidRule))
         );
     }
     assert_eq!(
-        s.app.try_create_plan(&s.sponsor, &s.member, &rule(), &0),
+        s.app
+            .try_create_plan(&s.sponsor, &s.member, &s.usd.address, &rule(), &-1),
         Err(Ok(Error::InvalidAmount))
     );
+    let fake = s
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&s.env));
+    assert_eq!(
+        s.app
+            .try_create_plan(&s.sponsor, &s.member, &fake.address(), &rule(), &0),
+        Err(Ok(Error::TokenNotAccepted))
+    );
     assert_eq!(s.app.plan_count(), 0);
+}
+
+#[test]
+fn money_sent_to_a_plans_address_funds_that_plan_only() {
+    let s = setup();
+    let open = || {
+        s.app
+            .create_plan(&s.sponsor, &s.member, &s.usd.address, &rule(), &0)
+    };
+    let (first, second) = (open(), open());
+    let address = s.app.deposit_address(&first);
+    assert_ne!(address, s.app.deposit_address(&second));
+    assert_eq!(s.buy(first, 1, 5 * USD), Err(Error::NotEnoughFunds));
+
+    // What a bridge does: pay an address where nothing is deployed yet.
+    s.usd.transfer(&s.sponsor, &address, &(3 * USD));
+    assert!(!address.exists());
+
+    assert_eq!(s.app.try_collect(&second), Err(Ok(Error::NothingToCollect)));
+    assert_eq!(s.app.collect(&first), 3 * USD);
+    assert_eq!(s.app.get_plan(&first).balance, 3 * USD);
+    assert_eq!(s.app.get_plan(&second).balance, 0);
+    assert_eq!(s.app.try_collect(&first), Err(Ok(Error::NothingToCollect)));
+    s.buy(first, 1, 5 * USD).unwrap();
+
+    // The address keeps working, and it doesn't change.
+    s.usd.transfer(&s.sponsor, &address, &USD);
+    assert_eq!(s.app.deposit_address(&first), address);
+    assert_eq!(s.app.collect(&first), USD);
+    assert_eq!(s.app.withdraw(&first), 4 * USD - USD / 10);
+}
+
+#[test]
+fn anyone_can_collect_but_nobody_can_empty_a_deposit_address() {
+    let s = setup();
+    let id = s
+        .app
+        .create_plan(&s.sponsor, &s.member, &s.usd.address, &rule(), &0);
+    let address = s.app.deposit_address(&id);
+    s.usd.transfer(&s.sponsor, &address, &USD);
+
+    s.env.set_auths(&[]);
+    assert_eq!(s.app.collect(&id), USD);
+
+    s.env.mock_all_auths();
+    s.usd.transfer(&s.sponsor, &address, &USD);
+    s.env.set_auths(&[]);
+    let inbox = InboxClient::new(&s.env, &address);
+    assert!(inbox.try_sweep(&s.usd.address).is_err());
+    assert_eq!(s.usd.balance(&address), USD);
+}
+
+#[test]
+fn the_member_can_lower_the_cap_but_never_raise_it() {
+    let s = setup();
+    let mut generous = rule();
+    generous.match_bps = 1_000;
+    let id = s.plan(generous);
+
+    s.app.set_member_cap(&id, &Some(2 * USD));
+    assert_eq!(s.env.auths()[0].0, s.member);
+    assert_eq!(s.buy(id, 1, 50 * USD).unwrap().amount, 2 * USD);
+    assert_eq!(s.buy(id, 2, 50 * USD), Err(Error::CapReached));
+
+    // Asking for more than the sponsor allows changes nothing: $5 in total.
+    s.app.set_member_cap(&id, &Some(100 * USD));
+    assert_eq!(s.buy(id, 2, 50 * USD).unwrap().amount, 3 * USD);
+    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+
+    s.app.set_member_cap(&id, &None);
+    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+    assert_eq!(
+        s.app.try_set_member_cap(&id, &Some(-1)),
+        Err(Ok(Error::InvalidAmount))
+    );
+}
+
+#[test]
+fn a_member_can_stop_investing_and_the_sponsor_cannot_override_it() {
+    let s = setup();
+    let id = s.plan(rule());
+    s.app.set_member_cap(&id, &Some(0));
+    s.app.set_rule(&id, &rule());
+    assert_eq!(s.buy(id, 1, 5 * USD), Err(Error::CapReached));
+    s.assert_untouched(id);
+
+    s.env.set_auths(&[]);
+    assert!(s.app.try_set_member_cap(&id, &None).is_err());
 }

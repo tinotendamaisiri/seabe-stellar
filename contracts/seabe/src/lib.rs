@@ -7,10 +7,13 @@
 //! contract is the part the agent cannot argue with: it holds the money, caps
 //! what can be spent, accepts each payment once, pays nobody but the broker,
 //! and never promises more shares than the broker says it holds.
+//!
+//! Money can come from another blockchain. Each plan has its own deposit
+//! address, so whatever arrives there can only ever be credited to that plan.
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN,
-    Env, Symbol,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    deploy::DeployerWithAddress, token, Address, BytesN, ContractExecutable, Env, Symbol, Vec,
 };
 
 /// Shares are counted in millionths, so 1_000_000 is one whole share.
@@ -49,6 +52,10 @@ pub enum Error {
     /// The price moved past what the agent agreed to, or the match is too
     /// small to buy anything.
     TooFewShares = 12,
+    /// Plans can't be held in this token.
+    TokenNotAccepted = 13,
+    /// Nothing has arrived at the plan's deposit address.
+    NothingToCollect = 14,
 }
 
 #[contracttype]
@@ -56,7 +63,10 @@ pub enum Error {
 pub struct Config {
     pub agent: Address,
     pub broker: Address,
-    pub token: Address,
+    /// Dollar tokens a plan can be held in, all with 7 decimals.
+    pub tokens: Vec<Address>,
+    /// Code of the `inbox` contract that lives at each plan's deposit address.
+    pub inbox_wasm: BytesN<32>,
     /// Oldest broker price the contract will trade on, in seconds.
     pub max_price_age: u64,
 }
@@ -78,13 +88,24 @@ pub struct Rule {
 pub struct Plan {
     pub sponsor: Address,
     pub member: Address,
+    pub token: Address,
     pub rule: Rule,
+    /// A lower cap the family member has chosen, if any.
+    pub member_cap: Option<i128>,
     pub balance: i128,
     pub started_at: u64,
     /// The period `spent` belongs to, counted from `started_at`.
     pub period: u64,
     pub spent: i128,
     pub paused: bool,
+}
+
+impl Plan {
+    /// Most that can be invested in one period: the lower of the two caps.
+    fn cap(&self) -> i128 {
+        self.member_cap
+            .map_or(self.rule.period_cap, |cap| cap.min(self.rule.period_cap))
+    }
 }
 
 /// One company, as the broker reports it.
@@ -117,12 +138,24 @@ enum DataKey {
     Receipt(BytesN<32>),
 }
 
+#[contractclient(name = "InboxClient")]
+pub trait InboxInterface {
+    fn sweep(env: Env, token: Address) -> i128;
+}
+
 #[contractevent]
 pub struct PlanCreated {
     #[topic]
     pub id: u32,
     pub sponsor: Address,
     pub member: Address,
+}
+
+#[contractevent]
+pub struct Collected {
+    #[topic]
+    pub id: u32,
+    pub amount: i128,
 }
 
 #[contractevent]
@@ -167,27 +200,33 @@ impl Seabe {
 
     // ---- Sponsor ----
 
-    /// Opens a plan for `member` and moves the first deposit in.
+    /// Opens a plan for `member`, held in `token`. The first deposit can be
+    /// zero if the money will come through the plan's deposit address.
     pub fn create_plan(
         env: Env,
         sponsor: Address,
         member: Address,
+        token: Address,
         rule: Rule,
         deposit: i128,
     ) -> Result<u32, Error> {
         sponsor.require_auth();
         check_rule(&rule)?;
-        if deposit <= 0 {
+        if deposit < 0 {
             return Err(Error::InvalidAmount);
         }
-        let config = config(&env);
+        if !config(&env).tokens.contains(&token) {
+            return Err(Error::TokenNotAccepted);
+        }
         let store = env.storage().instance();
         let id: u32 = store.get(&DataKey::NextId).unwrap();
         store.set(&DataKey::NextId, &(id + 1));
         let plan = Plan {
             sponsor: sponsor.clone(),
             member: member.clone(),
+            token: token.clone(),
             rule,
+            member_cap: None,
             balance: deposit,
             started_at: env.ledger().timestamp(),
             period: 0,
@@ -195,11 +234,13 @@ impl Seabe {
             paused: false,
         };
         save(&env, &DataKey::Plan(id), &plan);
-        token::Client::new(&env, &config.token).transfer(
-            &sponsor,
-            env.current_contract_address(),
-            &deposit,
-        );
+        if deposit > 0 {
+            token::Client::new(&env, &token).transfer(
+                &sponsor,
+                env.current_contract_address(),
+                &deposit,
+            );
+        }
         PlanCreated {
             id,
             sponsor,
@@ -217,7 +258,7 @@ impl Seabe {
         }
         plan.balance += amount;
         save(&env, &DataKey::Plan(id), &plan);
-        token::Client::new(&env, &config(&env).token).transfer(
+        token::Client::new(&env, &plan.token).transfer(
             &plan.sponsor,
             env.current_contract_address(),
             &amount,
@@ -252,12 +293,27 @@ impl Seabe {
         }
         plan.balance = 0;
         save(&env, &DataKey::Plan(id), &plan);
-        token::Client::new(&env, &config(&env).token).transfer(
+        token::Client::new(&env, &plan.token).transfer(
             &env.current_contract_address(),
             &plan.sponsor,
             &amount,
         );
         Ok(amount)
+    }
+
+    // ---- Family member ----
+
+    /// The member can hold investing below the sponsor's cap, or stop it with
+    /// zero. `None` goes back to the sponsor's cap. They can never raise it.
+    pub fn set_member_cap(env: Env, id: u32, cap: Option<i128>) -> Result<(), Error> {
+        let mut plan = plan(&env, id)?;
+        plan.member.require_auth();
+        if cap.is_some_and(|cap| cap < 0) {
+            return Err(Error::InvalidAmount);
+        }
+        plan.member_cap = cap;
+        save(&env, &DataKey::Plan(id), &plan);
+        Ok(())
     }
 
     // ---- Broker ----
@@ -323,7 +379,7 @@ impl Seabe {
         }
 
         roll_period(&env, &mut plan);
-        let left = plan.rule.period_cap - plan.spent;
+        let left = plan.cap() - plan.spent;
         if left <= 0 {
             return Err(Error::CapReached);
         }
@@ -355,7 +411,7 @@ impl Seabe {
         save(&env, &holding_key, &(holding + shares));
         save(&env, &receipt_key, &id);
 
-        token::Client::new(&env, &config.token).transfer(
+        token::Client::new(&env, &plan.token).transfer(
             &env.current_contract_address(),
             &config.broker,
             &amount,
@@ -382,6 +438,35 @@ impl Seabe {
     }
 
     // ---- Anyone ----
+
+    /// Where to send money for this plan, from another blockchain or from any
+    /// Stellar wallet. The address works before anything is deployed to it.
+    pub fn deposit_address(env: Env, id: u32) -> Result<Address, Error> {
+        plan(&env, id)?;
+        Ok(inbox(&env, id).deployed_address())
+    }
+
+    /// Credits the plan with whatever has arrived at its deposit address. Safe
+    /// for anyone to call, because the money can't go anywhere else.
+    pub fn collect(env: Env, id: u32) -> Result<i128, Error> {
+        let mut plan = plan(&env, id)?;
+        let inbox = inbox(&env, id);
+        let address = inbox.deployed_address();
+        if token::Client::new(&env, &plan.token).balance(&address) == 0 {
+            return Err(Error::NothingToCollect);
+        }
+        if !address.exists() {
+            inbox.deploy_contract(
+                ContractExecutable::Wasm(config(&env).inbox_wasm),
+                (env.current_contract_address(),),
+            );
+        }
+        let amount = InboxClient::new(&env, &address).sweep(&plan.token);
+        plan.balance += amount;
+        save(&env, &DataKey::Plan(id), &plan);
+        Collected { id, amount }.publish(&env);
+        Ok(amount)
+    }
 
     pub fn get_config(env: Env) -> Config {
         config(&env)
@@ -416,6 +501,14 @@ impl Seabe {
         let listing = Self::get_listing(env, ticker)?;
         Ok(listing.issued <= listing.held)
     }
+}
+
+/// The deposit address of plan `id`, which only this contract can deploy to.
+fn inbox(env: &Env, id: u32) -> DeployerWithAddress {
+    let mut salt = [0u8; 32];
+    salt[28..].copy_from_slice(&id.to_be_bytes());
+    env.deployer()
+        .with_current_contract(BytesN::from_array(env, &salt))
 }
 
 fn check_rule(rule: &Rule) -> Result<(), Error> {

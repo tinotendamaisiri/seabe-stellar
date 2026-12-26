@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PHONE_EVENT, phone, usedOn } from "@/lib/phone";
-import { addDays, amountOf, type Usage } from "@/lib/usage";
+import { PHONE_EVENT, phone, type PhoneUsage, usedOn } from "@/lib/phone";
+import { addDays, amountOf } from "@/lib/usage";
 
-type Props = { planId: number; busy: boolean; onUse: (usages: Usage[]) => void };
+type Props = { planId: number; busy: boolean; onUse: (usages: PhoneUsage[]) => void };
 
 /** Yesterday is complete, so its longest apps are settled without being asked. */
 const AUTOMATIC = 3;
@@ -36,7 +36,7 @@ export function PhonePanel({ planId, busy, onUse }: Props) {
   useEffect(() => {
     if (!allowed) return;
     const recent = [today, yesterday].flatMap((day) => usedOn(bridge, day));
-    const apps = [...new Map(recent.map((u) => [u.storeId!, { id: u.storeId!, app: u.app }])).values()];
+    const apps = [...new Map(recent.map((u) => [u.storeId, { id: u.storeId, app: u.app }])).values()];
     const known = `seabe-assistants-${apps.map((a) => a.id).sort().join()}`;
     const saved = sessionStorage.getItem(known);
     if (saved) return;

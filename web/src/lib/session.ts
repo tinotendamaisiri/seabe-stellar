@@ -1,6 +1,5 @@
 import { cookies, headers } from "next/headers";
 import { seal, unseal } from "./fingerprint";
-import type { Memory } from "./memory";
 import type { Person } from "./people";
 
 /**
@@ -10,7 +9,6 @@ import type { Person } from "./people";
 export type Session = {
   planId: number;
   salt: string;
-  memory: Memory;
   /** Whose device this is, if it belongs to one person. */
   person?: Person;
   /** Tells apart two devices of one person, so that what they count adds up. */
@@ -45,7 +43,7 @@ export function openPass(sealed: string): Session | null {
   const pass = unseal<Partial<Pass>>(sealed);
   if (!pass?.pass) return null;
   const { planId, salt, person, device } = pass as Pass;
-  return { planId, salt, person, device, memory: {} };
+  return { planId, salt, person, device };
 }
 
 export async function setSession(session: Session) {

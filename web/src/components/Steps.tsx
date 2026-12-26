@@ -51,6 +51,13 @@ function Detail({
           {dayName(step.date)}
         </h3>
       );
+    case "counted":
+      return (
+        <h3>
+          {PEOPLE[step.person]}: {amountOf(step)} with {step.company}
+          {dayName(step.date)}, all devices together
+        </h3>
+      );
     case "collected":
       return (
         <>

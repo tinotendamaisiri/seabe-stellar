@@ -146,7 +146,10 @@ public class MainActivity extends Activity {
             return LocalDate.now().toString();
         }
 
-        /** The apps used on one day, as JSON: [{"app", "id", "minutes"}]. */
+        /**
+         * The apps used on one day, as JSON: [{"app", "id", "minutes", "when"}].
+         * `when` has a bit for each minute of the day, in base64.
+         */
         @JavascriptInterface
         public String usageOn(String date) {
             try {

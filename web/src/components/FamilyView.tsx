@@ -145,12 +145,20 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
   }, [held, busy]);
 
   /** One after another, because each may need dollars from the other blockchain. */
-  async function use(usages: Usage[]) {
+  async function use(usages: (Usage & { when?: string })[]) {
     let before: Step[] = [];
-    for (const usage of usages) {
-      const { app, storeId, models, kind, units, date } = usage;
-      const body = { person, today: localToday(), usage: { app, storeId, models, kind, units, date } };
-      before = await follow("/api/usage", body, before);
+    const who = { person, today: localToday() };
+    for (const { app, storeId, kind, units, date, when } of usages) {
+      if (when) {
+        const body = { ...who, date, apps: [{ app, storeId, minutes: when }], invest: true };
+        before = await follow("/api/minutes", body, before);
+      } else if (kind === "TOKENS" && storeId) {
+        const tools = [{ app, storeId, units }];
+        const body = { ...who, date, source: "screen", tools, invest: true };
+        before = await follow("/api/tokens", body, before);
+      } else {
+        before = await follow("/api/usage", { ...who, usage: { app, kind, units, date } }, before);
+      }
     }
   }
 

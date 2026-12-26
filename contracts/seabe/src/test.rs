@@ -1,4 +1,7 @@
+extern crate std;
+
 use super::*;
+use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     map, symbol_short,
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
@@ -709,4 +712,136 @@ fn dollars_leave_in_steps_that_arrive_whole() {
     assert_eq!(s.buy_abroad(priced(1_234_567), 1, 1), Ok(1_234_560));
     // Less than a millionth of a dollar can't travel.
     assert_eq!(s.buy_abroad(priced(9), 2, 1), Err(Error::TooFewShares));
+}
+
+/// Stellar's payment channel, built unchanged from the commit in the README.
+const CHANNEL: &[u8] = include_bytes!("../../../channel/channel.wasm");
+
+#[contractclient(name = "TestChannelClient")]
+#[allow(dead_code)]
+trait TestChannel {
+    fn prepare_commitment(env: Env, amount: i128) -> Bytes;
+    fn balance(env: Env) -> i128;
+}
+
+/// A computer's own key, and a channel with $2 that leads to plan `id`.
+fn channel(s: &Setup, id: u32) -> (SigningKey, TestChannelClient<'static>) {
+    let key = SigningKey::from_bytes(&[42; 32]);
+    let public = BytesN::from_array(&s.env, &key.verifying_key().to_bytes());
+    // The sponsor approves the opening, which the test environment does for them.
+    s.env.mock_all_auths_allowing_non_root_auth();
+    let address = s.env.register(
+        CHANNEL,
+        (
+            s.usd.address.clone(),
+            s.sponsor.clone(),
+            public,
+            s.app.deposit_address(&id),
+            2 * USD,
+            100u32,
+        ),
+    );
+    s.env.mock_all_auths();
+    (key, TestChannelClient::new(&s.env, &address))
+}
+
+fn sign(s: &Setup, key: &SigningKey, channel: &TestChannelClient, total: i128) -> BytesN<64> {
+    let message: std::vec::Vec<u8> = channel.prepare_commitment(&total).iter().collect();
+    BytesN::from_array(&s.env, &key.sign(&message).to_bytes())
+}
+
+#[test]
+fn signed_token_payments_fill_the_pot_and_count_once() {
+    let s = setup();
+    let id = s.plan(rule(&s.env));
+    let (key, channel) = channel(&s, id);
+    // 5,000 tokens at a cent per thousand, then 7,000 more. Each signature
+    // covers everything so far, so the last one is enough.
+    let first = sign(&s, &key, &channel, 5 * USD / 100);
+    assert_eq!(
+        s.app
+            .settle(&id, &channel.address, &(5 * USD / 100), &first),
+        5 * USD / 100
+    );
+    let second = sign(&s, &key, &channel, 12 * USD / 100);
+    assert_eq!(
+        s.app
+            .settle(&id, &channel.address, &(12 * USD / 100), &second),
+        7 * USD / 100
+    );
+    for (total, old) in [(5, &first), (12, &second)] {
+        let again = s
+            .app
+            .try_settle(&id, &channel.address, &(total * USD / 100), old);
+        assert_eq!(again, Err(Ok(Error::NothingToCollect)));
+    }
+    assert_eq!(s.app.get_plan(&id).balance, 20 * USD + 12 * USD / 100);
+    assert_eq!(channel.balance(), 188 * USD / 100);
+}
+
+#[test]
+fn a_channel_pays_only_what_was_signed_and_only_its_own_plan() {
+    let s = setup();
+    let id = s.plan(rule(&s.env));
+    let other = s
+        .app
+        .create_plan(&s.sponsor, &s.family(), &s.usd.address, &rule(&s.env), &0);
+    let (key, channel) = channel(&s, id);
+    let signature = sign(&s, &key, &channel, USD);
+    let more = s
+        .app
+        .try_settle(&id, &channel.address, &(2 * USD), &signature);
+    assert!(more.is_err());
+    let elsewhere = s.app.try_settle(&other, &channel.address, &USD, &signature);
+    assert!(elsewhere.is_err());
+    assert_eq!(channel.balance(), 2 * USD);
+    assert_eq!(s.app.get_plan(&other).balance, 0);
+}
+
+#[test]
+fn devices_report_totals_that_only_go_up() {
+    let s = setup();
+    let day = s.hash(1);
+    let [phone, computer] = [symbol_short!("PHONE"), symbol_short!("COMPUTER")];
+    s.app.report_usage(&day, &phone, &3_000);
+    s.app.report_usage(&day, &computer, &50_000);
+    let now = s.app.report_usage(&day, &phone, &2_000);
+    assert_eq!(now, map![&s.env, (phone, 3_000), (computer, 50_000)]);
+    assert_eq!(s.app.get_reported(&day), now);
+    assert_eq!(s.app.get_reported(&s.hash(2)).len(), 0);
+}
+
+#[test]
+fn only_a_member_can_pick_the_share_for_an_app() {
+    let s = setup();
+    let id = s.plan(rule(&s.env));
+    let app = s.hash(9);
+    assert_eq!(s.app.get_choice(&id, &app), None);
+    s.app.choose(&id, &s.member, &app, &NKE);
+    assert_eq!(s.app.get_choice(&id, &app), Some(NKE));
+    let stranger = Address::generate(&s.env);
+    let refused = s.app.try_choose(&id, &stranger, &app, &SIM);
+    assert_eq!(refused, Err(Ok(Error::NotInFamily)));
+    // The agent can't answer its own question.
+    s.env.set_auths(&[]);
+    assert!(s.app.try_choose(&id, &s.member, &app, &SIM).is_err());
+    assert_eq!(s.app.get_choice(&id, &app), Some(NKE));
+}
+
+#[test]
+fn a_minute_on_two_devices_counts_once() {
+    let s = setup();
+    let day = s.hash(1);
+    let minutes = |bits: &[usize]| {
+        let mut all = [0u8; 180];
+        for bit in bits {
+            all[bit / 8] |= 1 << (bit % 8);
+        }
+        BytesN::from_array(&s.env, &all)
+    };
+    assert_eq!(s.app.report_minutes(&day, &minutes(&[0, 600, 601])), 3);
+    // The computer saw 601 as well, and one minute of its own.
+    assert_eq!(s.app.report_minutes(&day, &minutes(&[601, 1439])), 4);
+    assert_eq!(s.app.report_minutes(&day, &minutes(&[600])), 4);
+    assert_eq!(s.app.report_minutes(&s.hash(2), &minutes(&[5])), 1);
 }

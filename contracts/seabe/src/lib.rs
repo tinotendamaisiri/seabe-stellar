@@ -31,6 +31,9 @@ const CCTP_STEP: i128 = 10;
 /// Wait until the burn is final. This is the slower kind of transfer, and free.
 const FINALIZED: u32 = 2_000;
 
+/// Devices that can count for one person, company and day.
+const MAX_SOURCES: u32 = 20;
+
 const DAY_IN_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
 const TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
@@ -71,6 +74,8 @@ pub enum Error {
     UnknownMarket = 16,
     /// The family set no rate for this kind of use.
     NoRate = 17,
+    /// More devices than one person plausibly has.
+    TooManySources = 18,
 }
 
 /// A broker's contract on another blockchain, as CCTP addresses it.
@@ -205,6 +210,12 @@ enum DataKey {
     Holding(Address, Symbol),
     /// Units already paid for, by the fingerprint of the day.
     Counted(BytesN<32>),
+    /// What each device counted, by the fingerprint of the day.
+    Reported(BytesN<32>),
+    /// Which minutes of a day were spent, one bit for each.
+    Minutes(BytesN<32>),
+    /// The share a family picked for an app, by the app's fingerprint.
+    Choice(u32, BytesN<32>),
 }
 
 #[contractclient(name = "InboxClient")]
@@ -433,6 +444,23 @@ impl Seabe {
         Ok(())
     }
 
+    /// A member picks the share for an app whose owner can't be bought or
+    /// proven. The agent asks, but only a member can answer.
+    pub fn choose(
+        env: Env,
+        id: u32,
+        member: Address,
+        app: BytesN<32>,
+        ticker: Symbol,
+    ) -> Result<(), Error> {
+        member.require_auth();
+        if !plan(&env, id)?.members.contains(&member) {
+            return Err(Error::NotInFamily);
+        }
+        save(&env, &DataKey::Choice(id, app), &ticker);
+        Ok(())
+    }
+
     // ---- Broker ----
 
     /// The broker reports a company's price and how many shares it holds.
@@ -562,6 +590,45 @@ impl Seabe {
         Ok(amount)
     }
 
+    /// Notes one device's total for a day, so that the agent can add up what a
+    /// person's phone, browser and computer saw. Totals only ever go up. No
+    /// money moves here.
+    pub fn report_usage(
+        env: Env,
+        day: BytesN<32>,
+        source: Symbol,
+        units: u64,
+    ) -> Result<Map<Symbol, u64>, Error> {
+        config(&env).agent.require_auth();
+        let key = DataKey::Reported(day);
+        let mut reported: Map<Symbol, u64> = load(&env, &key).unwrap_or(Map::new(&env));
+        if reported.len() >= MAX_SOURCES && !reported.contains_key(source.clone()) {
+            return Err(Error::TooManySources);
+        }
+        if units > reported.get(source.clone()).unwrap_or(0) {
+            reported.set(source, units);
+            save(&env, &key, &reported);
+        }
+        Ok(reported)
+    }
+
+    /// Notes the minutes of a day that one device saw, one bit for each. The
+    /// same minute on a phone and a computer is the same bit, so it counts once.
+    /// Returns how many minutes all devices together have seen.
+    pub fn report_minutes(env: Env, day: BytesN<32>, minutes: BytesN<180>) -> u64 {
+        config(&env).agent.require_auth();
+        let key = DataKey::Minutes(day);
+        let known = load::<BytesN<180>>(&env, &key).map_or([0; 180], |m| m.to_array());
+        let mut all = minutes.to_array();
+        for (byte, other) in all.iter_mut().zip(known) {
+            *byte |= other;
+        }
+        if all != known {
+            save(&env, &key, &BytesN::from_array(&env, &all));
+        }
+        all.iter().map(|byte| byte.count_ones() as u64).sum()
+    }
+
     /// The agent can stop a plan when something looks wrong, but only the
     /// sponsor can start it again.
     pub fn agent_pause(env: Env, id: u32) -> Result<(), Error> {
@@ -635,6 +702,16 @@ impl Seabe {
     /// Units of one day's use of one app that have been paid for.
     pub fn get_counted(env: Env, day: BytesN<32>) -> u64 {
         load(&env, &DataKey::Counted(day)).unwrap_or(0)
+    }
+
+    /// The share this family picked for an app, if it was asked.
+    pub fn get_choice(env: Env, id: u32, app: BytesN<32>) -> Option<Symbol> {
+        load(&env, &DataKey::Choice(id, app))
+    }
+
+    /// What each device has counted for one day.
+    pub fn get_reported(env: Env, day: BytesN<32>) -> Map<Symbol, u64> {
+        load(&env, &DataKey::Reported(day)).unwrap_or(Map::new(&env))
     }
 
     /// Whether the broker still holds every share promised to families.

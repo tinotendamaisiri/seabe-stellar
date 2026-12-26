@@ -21,14 +21,14 @@ import {
   worth,
   write,
 } from "./chain";
-import { collect, type Voucher } from "./channel";
+import { choiceKey, familyChoice, SKIP } from "./choice";
 import { dayFingerprint, evidenceFingerprint, memberKey, receiptFor, seal, unseal } from "./fingerprint";
 import type { Investigation } from "./investigator";
-import { appKey, type Kind, type Usage } from "./usage";
 import { lookUp } from "./lookup";
 import type { Person } from "./people";
 import type { Session } from "./session";
 import { latestQuote, type Share } from "./shelf";
+import type { Kind, Usage } from "./usage";
 
 /** Why the agent is asking the family. */
 export type Question = "unsure" | "part";
@@ -53,11 +53,14 @@ export type Step =
   | { type: "sending"; dollars: number }
   | { type: "sent"; dollars: number; url: string; transfer: string }
   | { type: "arrived"; dollars: number; url: string }
+  | { type: "counted"; person: Person; company: string; kind: Kind; units: number; date: string }
   | { type: "collected"; dollars: number; url: string }
   | { type: "stopped"; code: string; reason: string };
 
-type Use = { planId: number; salt: string; person: Person; usage: Usage };
+export type Use = { planId: number; salt: string; person: Person; usage: Usage };
 type Order = Use & { share: Share; evidence: string };
+/** A question to the family, and what to remember the answer under. */
+type Pending = { use: Use; key: string };
 /** An order held until its market opens. */
 type Waiting = { leg: "wait"; order: Order };
 /** Dollars between two blockchains, and what happens once they land. */
@@ -84,28 +87,15 @@ export async function* handleUsage(
   session: Session,
   person: Person,
   usage: Usage,
-  paid?: Voucher,
 ): AsyncGenerator<Step> {
   const { app, kind, units, date } = usage;
   yield { type: "using", person, app, kind, units, date };
-  if (paid) {
-    const got = await collect(session.planId, paid);
-    if (got) yield { type: "collected", dollars: got.dollars, url: explorerTx(got.hash) };
-  }
 
   // Ask the contract first: no point investigating an app it won't pay for.
   const use: Use = { planId: session.planId, salt: session.salt, person, usage };
   const amount = await amountFor(use);
   if (typeof amount === "string") {
     yield stopped(amount);
-    return;
-  }
-
-  const answer = session.memory[appKey(app)];
-  if (answer !== undefined) {
-    yield { type: "remembered", app };
-    if (answer) yield* invest(use, answer, { source: "family" });
-    else yield skipped(app);
     return;
   }
 
@@ -127,14 +117,21 @@ async function amountFor(use: Use): Promise<bigint | string> {
 /** Buys what was proven, asks where the choice is the family's, or says why not. */
 async function* decide(use: Use, finding: Investigation): AsyncGenerator<Step> {
   const { app } = use.usage;
+  const { share, verdict, guesses, partOwners, evidence } = finding;
+  const choice = share ? null : await familyChoice(use, app, finding);
+  if (choice) {
+    yield { type: "remembered", app };
+    if (choice === SKIP) yield skipped(app);
+    else yield* invest(use, choice, { source: "family" });
+    return;
+  }
   const ask = (why: Question, choices: Choice[]): Step => ({
     type: "ask",
     why,
     app,
     choices,
-    pending: seal(use),
+    pending: seal({ use, key: choiceKey(app, finding) } satisfies Pending),
   });
-  const { share, verdict, guesses, partOwners, evidence } = finding;
   if (share) yield* invest(use, share, evidence);
   else if (verdict === "unsure") yield ask("unsure", guesses);
   else if (partOwners.length > 0) {
@@ -152,7 +149,7 @@ function whyNot({ verdict, owner, tradesIn }: Investigation): string {
   return `${who} has no shares on a blockchain we can reach${where}. The money stays in the pot.`;
 }
 
-export const openPending = (sealed: string) => unseal<Use>(sealed);
+export const openPending = (sealed: string) => unseal<Pending>(sealed);
 
 /** Carries on after the family picked one of the shares, or chose to skip. */
 export async function* handleChoice(use: Use, share: Share | null): AsyncGenerator<Step> {

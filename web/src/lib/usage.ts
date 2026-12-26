@@ -12,6 +12,8 @@ export type Usage = {
   models?: string[];
   /** Which device counted this, so that two of them add up. Set by the server. */
   source?: string;
+  /** The company behind it, if several apps or devices count toward its day. */
+  company?: string;
   kind: Kind;
   /** The day's total: minutes of screen time, or AI tokens. */
   units: number;

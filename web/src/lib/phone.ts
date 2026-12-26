@@ -18,7 +18,7 @@ declare global {
   }
 }
 
-type Timed = { app: string; id: string; minutes: number };
+type Timed = { app: string; id: string; minutes: number; when: string };
 type Counted = { app: string; id: string; tokens: number };
 
 export const phone = () => (typeof window === "undefined" ? undefined : window.SeabePhone);
@@ -26,11 +26,14 @@ export const phone = () => (typeof window === "undefined" ? undefined : window.S
 /** The phone says so when the person comes back to it, perhaps from its settings. */
 export const PHONE_EVENT = "seabe-phone";
 
+/** `when` has a bit for each minute of the day, in base64. */
+export type PhoneUsage = Usage & { storeId: string; when?: string };
+
 /**
  * Everything used on one day, longest first. An AI app whose tokens were
  * counted is there by its tokens, so its minutes don't count as well.
  */
-export function usedOn(bridge: Bridge, date: string): Usage[] {
+export function usedOn(bridge: Bridge, date: string): PhoneUsage[] {
   const counted: Counted[] = JSON.parse(bridge.tokensOn(date));
   const byTokens = new Set(counted.map(({ id }) => id));
   const timed: Timed[] = JSON.parse(bridge.usageOn(date));
@@ -39,6 +42,13 @@ export function usedOn(bridge: Bridge, date: string): Usage[] {
     ...timed
       .filter(({ id }) => !byTokens.has(id))
       .sort((a, b) => b.minutes - a.minutes)
-      .map(({ app, id, minutes }) => ({ app, storeId: id, kind: "SCREEN" as const, units: minutes, date })),
+      .map(({ app, id, minutes, when }) => ({
+        app,
+        storeId: id,
+        kind: "SCREEN" as const,
+        units: minutes,
+        date,
+        when,
+      })),
   ];
 }

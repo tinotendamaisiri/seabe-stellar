@@ -1,6 +1,6 @@
 /**
- * Puts a fresh Seabe on Stellar's test network: a test dollar, the contract,
- * and the address where the desk on Arc will be. Run `npm run arc` right after,
+ * Puts a fresh Seabe on Stellar's test network: a test dollar, the contract, the
+ * code of the payment channels, and the address where the desk on Arc will be. Run `npm run arc` right after,
  * to put the desk there. Needs the keys that `npm run keys` makes.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -69,13 +69,14 @@ await send(deployer, Operation.createStellarAssetContract({ asset }), true).catc
 });
 console.log("test dollar", token);
 
-async function upload(name: string) {
-  const wasm = readFileSync(`../target/wasm32v1-none/release/${name}.wasm`);
+async function upload(path: string) {
+  const wasm = readFileSync(path);
   await send(deployer, Operation.uploadContractWasm({ wasm }), true);
   return hash(wasm);
 }
-const inboxHash = await upload("inbox");
-const wasmHash = await upload("seabe");
+const inboxHash = await upload("../target/wasm32v1-none/release/inbox.wasm");
+const wasmHash = await upload("../target/wasm32v1-none/release/seabe.wasm");
+const channelHash = await upload("../channel/channel.wasm");
 
 // The desk needs this contract's address and this contract needs the desk's. An
 // address on Arc follows from who deploys and their transaction count, so it is
@@ -125,6 +126,7 @@ writeFileSync(
       usdc: usdc.contractId(Networks.TESTNET),
       wasmHash: Buffer.from(wasmHash).toString("hex"),
       inboxHash: Buffer.from(inboxHash).toString("hex"),
+      channelHash: Buffer.from(channelHash).toString("hex"),
       sponsor: sponsor.publicKey(),
       broker: broker.publicKey(),
       agent: agent.publicKey(),

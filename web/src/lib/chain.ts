@@ -109,6 +109,7 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   15: "NotInFamily",
   16: "UnknownMarket",
   17: "NoRate",
+  18: "TooManySources",
 };
 
 /** The contract said no. `code` is one of the names above. */

@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     // It starts empty. Dollars come over from the sponsor's wallet when needed.
     deposit: 0n,
   });
-  const session = { planId, salt, memory: {} };
+  const session = { planId, salt };
   await setSession(session);
   return Response.json({ family: await readFamily(session), url: explorerTx(hash) });
 }

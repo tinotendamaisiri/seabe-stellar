@@ -71,8 +71,8 @@ function world(): Promise<Listed[]> {
 export const worldSize = async () => (await world()).length;
 
 const LEGAL =
-  /\b(the|and|plc|inc|incorporated|corp|corporation|co|company|companies|ltd|limited|group|holding|holdings|sa|se|ag|nv|ab|spa|asa|oyj|class [a-c]|adr)\b/g;
-const plain = (name: string) =>
+  /\b(the|and|plc|inc|incorporated|corp|corporation|co|company|companies|ltd|limited|llc|lp|pbc|gmbh|pte|bv|group|holding|holdings|sa|se|ag|nv|ab|spa|asa|oyj|class [a-c]|adr)\b/g;
+export const plain = (name: string) =>
   name
     .toLowerCase()
     .normalize("NFKD")

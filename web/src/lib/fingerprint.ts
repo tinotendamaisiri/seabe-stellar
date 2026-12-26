@@ -14,10 +14,14 @@ function secret(): string {
  * counted by one device.
  * It is keyed, because a plain hash of an app's name could be guessed.
  */
-export const dayFingerprint = (member: string, { app, kind, date, source = "" }: Usage): Buffer =>
+export const dayFingerprint = (member: string, { app, kind, date, source = "", company }: Usage): Buffer =>
   createHmac("sha256", secret())
-    .update([member, kind, date, appKey(app), source].join("\n"))
+    .update([member, kind, date, company ?? appKey(app), source].join("\n"))
     .digest();
+
+/** What a family's choice for an app is stored under. */
+export const choiceFingerprint = (salt: string, key: string): Buffer =>
+  createHmac("sha256", secret()).update(`choice:${salt}:${key}`).digest();
 
 /** The name the contract gives an order, worked out the same way as there. */
 export function receiptFor(day: Buffer, units: number): Buffer {

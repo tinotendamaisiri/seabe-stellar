@@ -30,6 +30,9 @@ async function loadFamily(): Promise<Family | null> {
 function JoinForm({ onJoined }: { onJoined: (family: Family | null) => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  /** An Android phone's browser, and not yet our own app. */
+  const [android, setAndroid] = useState(false);
+  useEffect(() => setAndroid(/Android/.test(navigator.userAgent) && !("SeabePhone" in window)), []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,6 +58,15 @@ function JoinForm({ onJoined }: { onJoined: (family: Family | null) => void }) {
         </button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {android && (
+        <p>
+          On this phone you can also{" "}
+          <a href="/seabe.apk" download>
+            download the Seabe app
+          </a>
+          , and paste the link there.
+        </p>
+      )}
     </form>
   );
 }

@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import type { Step } from "@/lib/agent";
 import type { Investigation } from "@/lib/investigator";
-import { money, shares } from "@/lib/format";
+import { money, shares, when } from "@/lib/format";
 import { PEOPLE } from "@/lib/people";
 import { MARKETS } from "@/lib/shelf";
 
@@ -90,6 +90,21 @@ function Detail({
           {last && busy && (
             <p className="working">Waiting for Circle to confirm it, then it lands on Stellar…</p>
           )}
+        </>
+      );
+    case "waiting":
+      return (
+        <>
+          <h3>
+            {step.opensAt
+              ? `The ${step.share.exchange} is closed, so this one waits`
+              : `${step.share.name} has no price yet, so this one waits`}
+          </h3>
+          <p>
+            The agent will buy {money(step.dollars)} of {step.share.name}{" "}
+            {step.opensAt ? `once it opens, ${when(step.opensAt)}` : "as soon as there is a price"}.
+            Until then the money stays where it is.
+          </p>
         </>
       );
     case "ordered":

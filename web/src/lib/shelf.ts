@@ -55,6 +55,7 @@ type Asset = {
   isTradingHalted: boolean;
   underlying: { exchange: { name: string } | null } | null;
 };
+type Trading = { openNow: boolean; nextChangeAt: string | null };
 type Listed = Share & { symbol: string; isin: string | null };
 
 async function get<T>(url: string, seconds: number): Promise<T> {
@@ -131,10 +132,18 @@ export async function shareById(id: string): Promise<Share | null> {
   return HARARE.find((s) => s.id === id) ?? (await world()).find((s) => s.id === id) ?? null;
 }
 
-/** The live price in dollars, or null while the share has none. */
-export async function worldPrice(id: string): Promise<number | null> {
+export type Quote =
+  | { price: number }
+  /** `opensAt` is null when the market is open but has no price yet. */
+  | { price: null; opensAt: string | null };
+
+/** The latest price in dollars or, while there is none, when the market opens. */
+export async function worldQuote(id: string): Promise<Quote> {
   const share = (await world()).find((s) => s.id === id);
-  if (!share) return null;
-  const { quote } = await get<{ quote: number | null }>(`${XSTOCKS}/${share.symbol}/price-data`, 60);
-  return quote && quote > 0 ? quote : null;
+  if (!share) throw new Error(`${id} is not on the list`);
+  const url = `${XSTOCKS}/${encodeURIComponent(share.symbol)}`;
+  const { quote } = await get<{ quote: number | null }>(`${url}/price-data`, 60);
+  if (quote && quote > 0) return { price: quote };
+  const { trading } = await get<{ trading: Trading | null }>(url, 60);
+  return { price: null, opensAt: trading && !trading.openNow ? trading.nextChangeAt : null };
 }

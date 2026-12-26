@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Step } from "@/lib/agent";
 import type { Family } from "@/lib/family";
-import { money, shares } from "@/lib/format";
+import { money, shares, when } from "@/lib/format";
 import { PEOPLE, type Person } from "@/lib/people";
 import { MARKETS } from "@/lib/shelf";
+import { type Held, hold, later, loadHeld, saveHeld } from "@/lib/waiting";
 import { MemberLimit } from "./MemberLimit";
 import { Purchase } from "./Purchase";
 import { type Answer, Steps } from "./Steps";
@@ -45,6 +46,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [held, setHeld] = useState<Held[]>([]);
   const trail = useRef<HTMLElement>(null);
 
   async function refresh() {
@@ -53,7 +55,13 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     if (fresh) onChange(fresh);
   }
 
-  async function follow(url: string, body: unknown, before: Step[]) {
+  function keep(next: Held[]) {
+    saveHeld(family.planId, next);
+    setHeld(next);
+  }
+
+  /** `order` is the waiting purchase being tried again, if this is one. */
+  async function follow(url: string, body: unknown, before: Step[], order?: string) {
     setBusy(true);
     setError("");
     setSteps(before);
@@ -63,6 +71,8 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
       for await (const step of readSteps(url, body)) {
         setSteps((all) => [...all, step]);
         if ("transfer" in step) transfer = step.transfer;
+        if (step.type === "waiting") keep(hold(loadHeld(family.planId), step));
+        else if (order) keep(loadHeld(family.planId).filter((h) => h.order !== order));
       }
       if (transfer) await waitFor(transfer);
       await refresh();
@@ -109,6 +119,22 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
       .finally(() => setBusy(false));
     // Only on the first load; later transfers are followed where they start.
   }, []);
+
+  useEffect(() => setHeld(loadHeld(family.planId)), [family.planId]);
+
+  // Buys what was waiting once its market opens, for as long as the app is open.
+  useEffect(() => {
+    if (busy) return;
+    const check = () => {
+      const due = held.find((h) => h.checkAt <= Date.now());
+      if (!due) return;
+      keep(later(held, due.order));
+      void follow("/api/retry", { order: due.order }, [], due.order);
+    };
+    check();
+    const timer = setInterval(check, 60_000);
+    return () => clearInterval(timer);
+  }, [held, busy]);
 
   const answer = (pending: string, answer: Answer) =>
     void follow("/api/answer", { pending, answer }, steps.filter((s) => s.type !== "ask"));
@@ -157,6 +183,29 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
             </div>
           ))}
         </div>
+        {held.length > 0 && (
+          <div className="held">
+            <h2>Waiting for a market to open</h2>
+            <ul>
+              {held.map((h) => (
+                <li key={h.order}>
+                  <span>
+                    <strong>{h.share.name}</strong>, {money(h.dollars)} for {PEOPLE[h.person]}.{" "}
+                    {h.opensAt ? `Opens ${when(h.opensAt)}.` : "Waiting for its first price."}
+                  </span>
+                  <button
+                    className="plain"
+                    disabled={busy}
+                    onClick={() => keep(held.filter((other) => other !== h))}
+                  >
+                    Cancel
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="quiet">The agent buys these when you have the app open after that.</p>
+          </div>
+        )}
         {!family.arcAnswers && (
           <p className="error">We can’t reach Arc right now, so shares held there are missing here.</p>
         )}

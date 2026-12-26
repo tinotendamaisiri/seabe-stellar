@@ -16,3 +16,11 @@ export function price(amount: number, currency: string) {
 }
 
 export const shares = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+
+/** A moment in the reader's own time zone, such as "Tuesday at 2:50 AM". */
+export function when(iso: string): string {
+  const at = new Date(iso);
+  const day = at.toLocaleDateString("en-US", { weekday: "long" });
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day} at ${time}`;
+}

@@ -32,7 +32,7 @@ import { toDollars } from "./money";
 import type { Person } from "./people";
 import { type Payment, readMessage } from "./reader";
 import type { Session } from "./session";
-import { type Market, type Share, worldPrice } from "./shelf";
+import { type Market, type Share, worldQuote } from "./shelf";
 
 /** Why the agent is asking the family. */
 export type Question = "unsure" | "franchise";
@@ -49,6 +49,7 @@ export type Step =
   | { type: "invested"; share: Share; amount: number; shares: number; url: string; note: Note }
   | { type: "ordered"; share: Share; dollars: number; url: string; transfer: string }
   | { type: "returned"; share: Share; dollars: number; url: string; transfer: string }
+  | { type: "waiting"; person: Person; shop: string; share: Share; dollars: number; opensAt: string | null; order: string }
   | { type: "sending"; dollars: number }
   | { type: "sent"; dollars: number; url: string; transfer: string }
   | { type: "arrived"; dollars: number; url: string }
@@ -58,6 +59,8 @@ export type Step =
 type Purchase = { planId: number; salt: string; person: Person; payment: Payment };
 type Order = Purchase & { share: Share; evidence: string };
 type Pending = Purchase;
+/** An order held until its market opens. */
+type Waiting = { leg: "wait"; order: Order };
 /** Dollars between two blockchains, and what happens once they land. */
 type Transfer =
   | { leg: "in"; planId: number; burn: string; then?: Order }
@@ -180,6 +183,11 @@ export async function* handleHint(purchase: Pending, hint: string): AsyncGenerat
   yield* decide(purchase, finding);
 }
 
+export const openWaiting = (sealed: string) => unseal<Waiting>(sealed);
+
+/** Tries an order again that was waiting for its market. */
+export const handleWaiting = ({ order }: Waiting) => buy(order);
+
 async function* invest(purchase: Purchase, share: Share, proof: unknown): AsyncGenerator<Step> {
   yield* buy({ ...purchase, share, evidence: evidenceFingerprint(proof).toString("hex") });
 }
@@ -204,13 +212,32 @@ async function* buy(order: Order): AsyncGenerator<Step> {
     const match = (paid * BigInt(plan.rule.match_bps)) / 10_000n;
     const amount = match < left ? match : left;
     const allowed = !plan.paused && paid <= plan.rule.max_purchase && amount > 0n;
+    // Look at the market first, so that no money moves for a share without a price.
+    const quote = share.market === "WORLD" ? await worldQuote(share.id) : null;
+    if (allowed && quote?.price === null) {
+      yield {
+        type: "waiting",
+        person: order.person,
+        shop: payment.shop,
+        share,
+        dollars: fromUsd(amount),
+        opensAt: quote.opensAt,
+        order: seal({ leg: "wait", order } satisfies Waiting),
+      };
+      return;
+    }
+    if (quote?.price === null) {
+      const over = paid > plan.rule.max_purchase ? "PurchaseTooLarge" : "CapReached";
+      yield stopped(plan.paused ? "PlanPaused" : over);
+      return;
+    }
     if (allowed && amount > plan.balance && crossChain) {
       // Bring over only what this purchase is short of, rounded up to a cent.
       yield* fund(planId, Math.ceil(fromUsd(amount - plan.balance) * 100) / 100, order);
       return;
     }
     yield { type: "investing", share, dollars: fromUsd(amount > 0n ? amount : 0n) };
-    yield* share.market === "HARARE" ? buyInHarare(order, paid, amount) : buyAbroad(order, paid, amount);
+    yield* quote ? buyAbroad(order, paid, amount, quote.price) : buyInHarare(order, paid, amount);
   } catch (error) {
     if (!(error instanceof ContractRefusal)) throw error;
     yield stopped(error.code);
@@ -235,17 +262,14 @@ async function* buyInHarare(order: Order, paid: bigint, amount: bigint): AsyncGe
 }
 
 /** The pot sends the dollars and the order to Arc in one transaction. */
-async function* buyAbroad(order: Order, paid: bigint, amount: bigint): AsyncGenerator<Step> {
+async function* buyAbroad(
+  order: Order,
+  paid: bigint,
+  amount: bigint,
+  live: number,
+): AsyncGenerator<Step> {
   const { planId, share } = order;
-  const live = await worldPrice(share.id);
-  if (live === null) {
-    const reason =
-      `${share.name} exists on a blockchain, but it has no price right now, probably because the ` +
-      `${share.exchange} is closed. The money stays in the pot.`;
-    yield { type: "stopped", code: "NoPrice", reason };
-    return;
-  }
-  // Our test broker quotes the live price and holds shares for this order.
+  // Our test broker quotes the latest price and holds shares for this order.
   const quote = toArc(live);
   const wanted = (amount * BigInt(SHARE_UNIT)) / (quote * 10n);
   const listing = await deskListing(share.id);

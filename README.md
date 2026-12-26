@@ -23,6 +23,7 @@ currency, and only then checks whether the company it found can be bought:
 - **Yes:** it buys the share.
 - **No:** it says why, and the money stays in the pot. The owner may be private, or listed only on a
   stock exchange that no blockchain reaches yet.
+- **The market is closed:** it says when it opens, keeps the purchase, and buys once there is a price.
 - **The shop is a franchise:** it says so, and offers the brand's owner instead, or to skip.
 - **It can't prove who owns the shop:** it asks the family, and remembers the answer for them only.
 
@@ -120,8 +121,8 @@ the answers ourselves, from the pages the agent cited.
 | Shop | Owner it found | Outcome |
 | --- | --- | --- |
 | Apple Store, New York | Apple | can buy |
-| Tesco Express, London | Tesco | on the list, no price while London is closed |
-| Zara, Madrid | Inditex | on the list, no price while Madrid is closed |
+| Tesco Express, London | Tesco | on the list, waits for London to open |
+| Zara, Madrid | Inditex | on the list, waits for Madrid to open |
 | Tim Hortons, Toronto | a local franchise | offers the brand's owner |
 | KFC, Shanghai | Yum China | can't buy it, offers the brand's owner |
 | Woolworths, Sydney | Woolworths Group | not on any blockchain we reach |
@@ -134,6 +135,7 @@ the answers ourselves, from the pages the agent cited.
 
 ## What this doesn't do yet
 
+- A purchase that waits for a market is kept in the browser, so it is bought only while the app is open.
 - The message formats are made up. They still need testing against real EcoCash messages.
 - A person pastes the message. A real app would read it on the phone, with permission.
 - The contract proves nobody is promised more shares than the broker reports. It can't prove the

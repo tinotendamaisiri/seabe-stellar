@@ -6,7 +6,7 @@
 export {};
 process.loadEnvFile(".env.local");
 const { investigate } = await import("../src/lib/investigator");
-const { worldPrice } = await import("../src/lib/shelf");
+const { worldQuote } = await import("../src/lib/shelf");
 
 const given = process.argv.slice(2);
 const shops = given.length
@@ -31,12 +31,12 @@ async function look(line: string) {
   const from = Date.now();
   const f = await investigate({ shop, place });
   const seconds = Math.round((Date.now() - from) / 1000);
-  const price = f.share?.market === "WORLD" ? await worldPrice(f.share.id) : undefined;
+  const quote = f.share?.market === "WORLD" ? await worldQuote(f.share.id) : undefined;
   const named = (s: { name: string; exchange: string } | null) => s && `${s.name} (${s.exchange})`;
   return [
     `\n${line}  [${seconds}s, ${f.evidence.length} pages]`,
     `  ${f.verdict}: ${f.chain.join(" > ")}`,
-    `  can buy: ${named(f.share)}${price === undefined ? "" : `, price ${price}`}`,
+    `  can buy: ${named(f.share)}${quote ? `, price ${quote.price ?? `none, opens ${quote.opensAt}`}` : ""}`,
     `  brand: ${named(f.brand)}; guesses: ${f.guesses.map(named).join(", ") || "none"}; trades: ${f.tradesIn}`,
     `  ${f.reason}`,
   ].join("\n");

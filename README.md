@@ -12,6 +12,8 @@ pot is split.
 
 "Seabe" is Setswana for a part or a contribution. Built for Stellar Hacks: Full Orbit.
 
+**Try it:** https://seabe-psi.vercel.app
+
 > Everything runs on **test networks**. The dollars and shares are not real, and we play the part of
 > both brokers.
 

@@ -1,14 +1,20 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Step } from "@/lib/agent";
 import { COMPANIES, type Ticker } from "@/lib/companies";
 import type { Family } from "@/lib/family";
 import { money, shares } from "@/lib/format";
 import { SAMPLES } from "@/lib/samples";
+import { MomsLimit } from "./MomsLimit";
 import { Steps } from "./Steps";
 
 type Props = { family: Family; onChange: (family: Family) => void; onRestart: () => void };
+
+/** A transfer in progress, kept so that a reload doesn't lose sight of it. */
+const TRANSFER = "seabe-transfer";
+const POLL_MS = 4000;
+const GIVE_UP_MS = 15 * 60_000;
 
 /** Reads a streamed reply one step at a time. */
 async function* readSteps(url: string, body: unknown): AsyncGenerator<Step> {
@@ -52,13 +58,49 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     setSteps(before);
     trail.current?.scrollIntoView({ block: "nearest" });
     try {
-      for await (const step of readSteps(url, body)) setSteps((all) => [...all, step]);
+      let transfer = "";
+      for await (const step of readSteps(url, body)) {
+        setSteps((all) => [...all, step]);
+        if (step.type === "sent") transfer = step.transfer;
+      }
+      if (transfer) await waitFor(transfer);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(false);
   }
+
+  /** Checks on a transfer until it arrives, then follows what happens next. */
+  async function waitFor(transfer: string) {
+    localStorage.setItem(TRANSFER, transfer);
+    const started = Date.now();
+    for (let arrived = false; !arrived; ) {
+      if (Date.now() - started > GIVE_UP_MS) {
+        throw new Error("The dollars are taking a long time. Reload the page later to check again.");
+      }
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      for await (const step of readSteps("/api/arrive", { transfer })) {
+        arrived = true;
+        setSteps((all) => [...all, step]);
+      }
+    }
+    localStorage.removeItem(TRANSFER);
+  }
+
+  useEffect(() => {
+    const transfer = localStorage.getItem(TRANSFER);
+    if (!transfer) return;
+    setBusy(true);
+    waitFor(transfer)
+      .then(refresh)
+      .catch((e: Error) => {
+        localStorage.removeItem(TRANSFER);
+        setError(e.message);
+      })
+      .finally(() => setBusy(false));
+    // Only on the first load; later transfers are followed where they start.
+  }, []);
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -84,7 +126,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
   }
 
   const total = family.holdings.reduce((sum, h) => sum + h.worth, 0);
-  const used = Math.min(100, (family.spent / family.monthlyCap) * 100);
+  const used = family.cap > 0 ? Math.min(100, (family.spent / family.cap) * 100) : 100;
 
   return (
     <div className="family">
@@ -106,6 +148,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
             ))}
           </ul>
         )}
+        <MomsLimit family={family} busy={busy} onChange={onChange} />
       </section>
 
       <aside className="yours">
@@ -114,18 +157,29 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
           Match {family.matchPercent}% of what Mom spends, up to {money(family.monthlyCap)} a month,
           for purchases up to {money(family.maxPurchase)}.
         </p>
-        <div className="meter" role="img" aria-label={`${money(family.spent)} of ${money(family.monthlyCap)} used this month`}>
+        <div className="meter" role="img" aria-label={`${money(family.spent)} of ${money(family.cap)} used this month`}>
           <i style={{ width: `${used}%` }} />
         </div>
         <p>
-          {money(family.spent)} of {money(family.monthlyCap)} used this month. {money(family.balance)}{" "}
-          still in the contract.
+          {money(family.spent)} of {money(family.cap)} used this month.{" "}
+          {money(family.balance)} in the contract.
         </p>
+        {family.crossChain && (
+          <p>
+            Your dollars stay in your wallet on Arc. When Mom buys something, the agent brings over
+            only what that purchase needs.
+          </p>
+        )}
         {family.paused && <p className="error">Paused. The contract won’t spend anything.</p>}
         <div className="row">
           <button className="plain" disabled={busy} onClick={() => control(family.paused ? "resume" : "pause")}>
             {family.paused ? "Resume" : "Pause"}
           </button>
+          {family.crossChain && (
+            <button className="plain" disabled={busy} onClick={() => void follow("/api/fund", {}, [])}>
+              Send $0.50 ahead
+            </button>
+          )}
           <button className="plain" disabled={busy || family.balance === 0} onClick={() => control("withdraw")}>
             Take my money back
           </button>

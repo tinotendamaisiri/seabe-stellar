@@ -12,6 +12,7 @@
     "seed": "tsx scripts/seed.ts",
     "learn": "tsx scripts/learn.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "arc": "tsx scripts/arc-setup.ts",
     "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "viem": "^2.58.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {

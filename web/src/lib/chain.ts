@@ -1,4 +1,12 @@
-import { contract, Keypair, Networks, rpc } from "@stellar/stellar-sdk";
+import {
+  BASE_FEE,
+  contract,
+  Keypair,
+  Networks,
+  Operation,
+  rpc,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
 
 export const RPC_URL = "https://soroban-testnet.stellar.org";
@@ -18,13 +26,20 @@ export type Rule = { match_bps: number; period_cap: bigint; max_purchase: bigint
 export type Plan = {
   sponsor: string;
   member: string;
+  token: string;
   rule: Rule;
+  /** A lower monthly cap the family member chose, if any. */
+  member_cap?: bigint | null;
   balance: bigint;
   started_at: bigint;
   period: bigint;
   spent: bigint;
   paused: boolean;
 };
+/** Most that can be invested in one period: the lower of the two caps. */
+export const capOf = ({ rule, member_cap }: Plan) =>
+  typeof member_cap === "bigint" && member_cap < rule.period_cap ? member_cap : rule.period_cap;
+
 export type Listing = { price: bigint; held: bigint; issued: bigint; updated_at: bigint };
 
 /** Contract error codes, in the order of `Error` in lib.rs. */
@@ -41,6 +56,8 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   10: "StalePrice",
   11: "NotBacked",
   12: "TooFewShares",
+  13: "TokenNotAccepted",
+  14: "NothingToCollect",
 };
 
 /** The contract said no. `code` is one of the names above. */
@@ -65,16 +82,17 @@ type Method = (
 
 const clients = new Map<string, Promise<contract.Client>>();
 
-function client(signer?: Keypair): Promise<contract.Client> {
-  const id = signer?.publicKey() ?? "";
+function client(contractId: string, signer?: Keypair): Promise<contract.Client> {
+  const publicKey = signer?.publicKey();
+  const id = `${contractId}:${publicKey}`;
   let found = clients.get(id);
   if (!found) {
     found = contract.Client.from({
-      contractId: deployment.contractId,
+      contractId,
       networkPassphrase: NETWORK,
       rpcUrl: RPC_URL,
       ...(signer && {
-        publicKey: id,
+        publicKey,
         ...contract.basicNodeSigner(signer, NETWORK),
       }),
     });
@@ -106,8 +124,13 @@ function refusal(message: string): Error {
   return code ? new ContractRefusal(code) : new Error(message);
 }
 
-async function assemble(method: string, args: Record<string, unknown>, signer?: Keypair) {
-  const c = (await client(signer)) as unknown as Record<string, Method>;
+async function assemble(
+  method: string,
+  args: Record<string, unknown>,
+  signer?: Keypair,
+  contractId = deployment.contractId,
+) {
+  const c = (await client(contractId, signer)) as unknown as Record<string, Method>;
   return c[method](args);
 }
 
@@ -120,6 +143,12 @@ export async function read<T>(method: string, args: Record<string, unknown> = {}
 }
 
 type Written<T> = { value: T; hash: string };
+type Options = {
+  /** A contract other than Seabe's. */
+  contractId?: string;
+  /** Someone else whose approval the call needs. `role` still pays the fee. */
+  cosigner?: Keypair;
+};
 
 const queues = new Map<Role, Promise<unknown>>();
 
@@ -131,8 +160,13 @@ export function write<T>(
   role: Role,
   method: string,
   args: Record<string, unknown>,
+  options: Options = {},
 ): Promise<Written<T>> {
-  const turn = (queues.get(role) ?? Promise.resolve()).then(() => send<T>(role, method, args));
+  return inTurn(role, () => send<T>(role, method, args, options));
+}
+
+export function inTurn<T>(role: Role, run: () => Promise<T>): Promise<T> {
+  const turn = (queues.get(role) ?? Promise.resolve()).then(run);
   queues.set(role, turn.catch(() => {}));
   return turn;
 }
@@ -142,17 +176,26 @@ async function send<T>(
   role: Role,
   method: string,
   args: Record<string, unknown>,
+  { contractId, cosigner }: Options,
 ): Promise<Written<T>> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const tx = await assemble(method, args, keyFor(role));
+      const tx = await assemble(method, args, keyFor(role), contractId);
       outcome(tx); // stops here if the contract would refuse, before anything is sent
+      if (cosigner) {
+        await tx.signAuthEntries({
+          address: cosigner.publicKey(),
+          signAuthEntry: contract.basicNodeSigner(cosigner, NETWORK).signAuthEntry,
+        });
+      }
       const sent = await tx.signAndSend();
       return {
         value: unwrap(sent.result) as T,
         hash: sent.sendTransactionResponse!.hash,
       };
     } catch (error) {
+      // Another contract's error numbers mean something else.
+      if (contractId) throw new Error(`${method} on ${contractId} failed`, { cause: error });
       if (error instanceof ContractRefusal) throw error;
       const message = String((error as Error).message);
       if (attempt < 4 && /badSeq|TRY_AGAIN/i.test(message)) {
@@ -166,3 +209,26 @@ async function send<T>(
 
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const explorerContract = `https://stellar.expert/explorer/testnet/contract/${deployment.contractId}`;
+
+/** An account must exist before it can approve anything, so make it one. */
+export async function ensureAccount(publicKey: string): Promise<void> {
+  const exists = await server.getAccount(publicKey).then(
+    () => true,
+    () => false,
+  );
+  if (exists) return;
+  await inTurn("sponsor", async () => {
+    const payer = keyFor("sponsor");
+    const tx = new TransactionBuilder(await server.getAccount(payer.publicKey()), {
+      fee: BASE_FEE,
+      networkPassphrase: NETWORK,
+    })
+      .addOperation(Operation.createAccount({ destination: publicKey, startingBalance: "1" }))
+      .setTimeout(30)
+      .build();
+    tx.sign(payer);
+    const { hash } = await server.sendTransaction(tx);
+    const done = await server.pollTransaction(hash, { attempts: 20 });
+    if (done.status !== "SUCCESS") throw new Error(`Could not create ${publicKey}: ${done.status}`);
+  });
+}

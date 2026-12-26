@@ -15,6 +15,7 @@ const WORKING: Partial<Record<Step["type"], string>> = {
   reading: "Reading the message…",
   investigating: "Searching the web for who owns this shop…",
   investing: "Asking the contract to buy…",
+  sending: "Sending dollars from your wallet on Arc…",
 };
 
 export function Steps({ steps, busy, onAnswer }: Props) {
@@ -25,7 +26,7 @@ export function Steps({ steps, busy, onAnswer }: Props) {
         if (working && (i < steps.length - 1 || !busy)) return null;
         return (
           <li key={i} className={step.type}>
-            {working ? <p className="working">{working}</p> : <Detail {...{ step, busy, onAnswer }} />}
+            {working ? <p className="working">{working}</p> : <Detail {...{ step, busy, onAnswer }} last={i === steps.length - 1} />}
           </li>
         );
       })}
@@ -33,7 +34,12 @@ export function Steps({ steps, busy, onAnswer }: Props) {
   );
 }
 
-function Detail({ step, busy, onAnswer }: Omit<Props, "steps"> & { step: Step }): ReactNode {
+function Detail({
+  step,
+  last,
+  busy,
+  onAnswer,
+}: Omit<Props, "steps"> & { step: Step; last: boolean }): ReactNode {
   switch (step.type) {
     case "read":
       return (
@@ -93,6 +99,27 @@ function Detail({ step, busy, onAnswer }: Omit<Props, "steps"> & { step: Step })
             <p lang="sn">{step.note.sn}</p>
             <p>{step.note.en}</p>
           </figure>
+        </>
+      );
+    case "sent":
+      return (
+        <>
+          <h3>{money(step.dollars)} left your wallet on Arc</h3>
+          <a href={step.url} target="_blank" rel="noreferrer">
+            See it leave
+          </a>
+          {last && busy && (
+            <p className="working">Waiting for Circle to confirm it, then it lands on Stellar…</p>
+          )}
+        </>
+      );
+    case "arrived":
+      return (
+        <>
+          <h3>{money(step.dollars)} landed in Mom’s plan on Stellar</h3>
+          <a href={step.url} target="_blank" rel="noreferrer">
+            See it arrive
+          </a>
         </>
       );
     case "paused":

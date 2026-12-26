@@ -48,8 +48,13 @@ async function send(source: Keypair, op: xdr.Operation, isSoroban = false) {
 }
 
 const asset = new Asset("TUSD", issuer.publicKey());
+// Circle's own test dollar, which can arrive from other blockchains.
+const usdc = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
 await Promise.all(
-  [sponsor, broker].map((who) => send(who, Operation.changeTrust({ asset }))),
+  [sponsor, broker].map(async (who) => {
+    await send(who, Operation.changeTrust({ asset }));
+    await send(who, Operation.changeTrust({ asset: usdc }));
+  }),
 );
 await send(
   issuer,
@@ -62,16 +67,21 @@ await send(deployer, Operation.createStellarAssetContract({ asset }), true).catc
 });
 console.log("test dollar", token);
 
-const wasm = readFileSync("../target/wasm32v1-none/release/seabe.wasm");
-await send(deployer, Operation.uploadContractWasm({ wasm }), true);
-const wasmHash = hash(wasm);
+async function upload(name: string) {
+  const wasm = readFileSync(`../target/wasm32v1-none/release/${name}.wasm`);
+  await send(deployer, Operation.uploadContractWasm({ wasm }), true);
+  return hash(wasm);
+}
+const inboxHash = await upload("inbox");
+const wasmHash = await upload("seabe");
 
 const deployTx = await contract.Client.deploy(
   {
     config: {
       agent: agent.publicKey(),
       broker: broker.publicKey(),
-      token,
+      tokens: [token, usdc.contractId(Networks.TESTNET)],
+      inbox_wasm: inboxHash,
       max_price_age: 60n * 24n * 60n * 60n,
     },
   },
@@ -94,7 +104,9 @@ writeFileSync(
       network: "testnet",
       contractId,
       token,
+      usdc: usdc.contractId(Networks.TESTNET),
       wasmHash: Buffer.from(wasmHash).toString("hex"),
+      inboxHash: Buffer.from(inboxHash).toString("hex"),
       sponsor: sponsor.publicKey(),
       broker: broker.publicKey(),
       agent: agent.publicKey(),

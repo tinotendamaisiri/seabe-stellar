@@ -2,13 +2,14 @@
 import { randomBytes } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
 process.loadEnvFile(".env.local");
-const { ContractRefusal, explorerTx, fromShares, read, SHARE_UNIT, usd, write } = await import(
+const { ContractRefusal, ensureAccount, explorerTx, fromShares, read, SHARE_UNIT, usd, write } = await import(
   "../src/lib/chain"
 );
 import deployment from "../src/deployment.json";
 
 const shares = (n: number) => BigInt(n * SHARE_UNIT);
-const member = Keypair.random().publicKey();
+const mom = Keypair.random();
+const member = mom.publicKey();
 const evidence = randomBytes(32);
 
 const reported = await write("broker", "report_holdings", {
@@ -21,6 +22,7 @@ console.log("broker report", explorerTx(reported.hash));
 const plan = await write<number>("sponsor", "create_plan", {
   sponsor: deployment.sponsor,
   member,
+  token: deployment.token,
   rule: { match_bps: 200, period_cap: usd(5), max_purchase: usd(100) },
   deposit: usd(20),
 });
@@ -51,6 +53,12 @@ console.log("invested", bought.value, explorerTx(bought.hash));
 await refused("ReceiptUsed", () => buy(receipt, 5));
 await refused("PurchaseTooLarge", () => buy(randomBytes(32), 1_000_000));
 await refused("NotListed", () => buy(randomBytes(32), 5, "NOPE"));
+await ensureAccount(member);
+const setLimit = (dollars: number) =>
+  write("sponsor", "set_member_cap", { id, cap: usd(dollars) }, { cosigner: mom });
+await setLimit(0);
+await refused("CapReached", () => buy(randomBytes(32), 5));
+await refused("NothingToCollect", () => write("agent", "collect", { id }));
 await write("agent", "agent_pause", { id });
 await refused("PlanPaused", () => buy(randomBytes(32), 5));
 

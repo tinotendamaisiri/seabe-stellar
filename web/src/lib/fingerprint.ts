@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { Keypair } from "@stellar/stellar-sdk";
 
 function secret(): string {
   const key = process.env.RECEIPT_KEY;
@@ -34,3 +35,10 @@ export function unseal<T>(sealed: string | undefined): T | null {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   return JSON.parse(Buffer.from(body, "base64url").toString()) as T;
 }
+
+/**
+ * The family member's key in this demo, worked out from a secret so it needn't
+ * be stored. In a real app it would stay on their phone.
+ */
+export const memberKey = (salt: string): Keypair =>
+  Keypair.fromRawEd25519Seed(createHmac("sha256", secret()).update(`member:${salt}`).digest());

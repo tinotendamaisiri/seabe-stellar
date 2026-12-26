@@ -10,6 +10,7 @@ export function RuleForm({ onCreated }: { onCreated: (family: Family) => void })
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const { submitter } = event.nativeEvent as SubmitEvent;
     setBusy(true);
     setError("");
     try {
@@ -20,6 +21,7 @@ export function RuleForm({ onCreated }: { onCreated: (family: Family) => void })
           matchPercent: Number(form.get("match")),
           monthlyCap: Number(form.get("cap")),
           maxPurchase: Number(form.get("max")),
+          crossChain: submitter?.id === "cross-chain",
         }),
       });
       const body = await response.json();
@@ -51,7 +53,20 @@ export function RuleForm({ onCreated }: { onCreated: (family: Family) => void })
         </label>
         .
       </p>
-      <button disabled={busy}>{busy ? "Setting it up on Stellar…" : "Start with $20 of test money"}</button>
+      {busy ? (
+        <button disabled>Setting it up on Stellar…</button>
+      ) : (
+        <>
+          <button id="cross-chain">Pay from my wallet on another blockchain</button>
+          <button id="deposit" className="plain">
+            Put $20 of test money in now
+          </button>
+          <p className="hint">
+            With the first choice, your dollars stay in your own wallet on Arc until Mom buys
+            something. Each transfer takes about a minute.
+          </p>
+        </>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   );

@@ -1,4 +1,7 @@
+import deployment from "../deployment.json";
+import { agentAllowance, arcTx, depositAddress, receive, sendToPlan } from "./bridge";
 import {
+  capOf,
   ContractRefusal,
   explorerTx,
   fromShares,
@@ -27,21 +30,33 @@ export type Step =
   | { type: "ask"; shop: string; guess: Ticker | null; pending: string }
   | { type: "investing"; ticker: Ticker; dollars: number }
   | { type: "invested"; ticker: Ticker; amount: number; shares: number; url: string; note: Note }
+  | { type: "sending"; dollars: number }
+  | { type: "sent"; dollars: number; url: string; transfer: string }
+  | { type: "arrived"; dollars: number; url: string }
   | { type: "paused"; ticker: Ticker }
   | { type: "stopped"; code: string; reason: string };
 
 type Pending = { planId: number; payment: Payment };
+/** Dollars on their way from Arc, and the purchase waiting for them, if any. */
+type Transfer = {
+  planId: number;
+  burn: string;
+  then?: { payment: Payment; ticker: Ticker; evidence: string };
+};
 
 const REFUSALS: Record<string, string> = {
   PlanPaused: "This plan is paused, so the contract won't spend anything.",
   ReceiptUsed: "This payment has already been counted. The contract accepts each one only once.",
   PurchaseTooLarge:
     "This purchase is bigger than the limit you set for a single purchase, so the contract refused it.",
-  CapReached: "This month's limit has been reached, so the contract won't spend any more.",
+  CapReached:
+    "The monthly limit, yours or Mom's, has been reached, so the contract won't spend any more.",
   NotEnoughFunds: "There isn't enough money left in the plan.",
   NotListed: "The broker doesn't sell this company yet.",
   StalePrice: "The broker's price is too old to use safely.",
   NotBacked: "The broker doesn't hold enough shares to back this, so the contract refused.",
+  NoAllowance:
+    "The plan needs more money, but the agent has reached the limit you gave it on the other blockchain.",
   TooFewShares: "The amount is too small, or the price moved, so nothing was bought.",
 };
 
@@ -123,6 +138,15 @@ async function* invest(
   ticker: Ticker,
   evidence: unknown,
 ): AsyncGenerator<Step> {
+  yield* buy(planId, payment, ticker, evidenceFingerprint(evidence));
+}
+
+async function* buy(
+  planId: number,
+  payment: Payment,
+  ticker: Ticker,
+  evidence: Buffer,
+): AsyncGenerator<Step> {
   try {
     const [plan, listing] = await Promise.all([
       read<Plan>("get_plan", { id: planId }),
@@ -135,9 +159,17 @@ async function* invest(
       return;
     }
     const purchase = usd(payment.dollars);
-    const left = plan.rule.period_cap - plan.spent;
+    const left = capOf(plan) - plan.spent;
     const match = (purchase * BigInt(plan.rule.match_bps)) / 10_000n;
     const amount = match < left ? match : left;
+    const allowed = !plan.paused && purchase <= plan.rule.max_purchase && amount > 0n;
+    if (allowed && amount > plan.balance && plan.token === deployment.usdc) {
+      // Bring over only what this purchase is short of, rounded up to a cent.
+      const short = Math.ceil(fromUsd(amount - plan.balance) * 100) / 100;
+      const then = { payment, ticker, evidence: evidence.toString("hex") };
+      yield* fund(planId, short, then);
+      return;
+    }
     yield { type: "investing", ticker, dollars: fromUsd(amount) };
 
     const expected = (amount * BigInt(SHARE_UNIT)) / listing.price;
@@ -146,7 +178,7 @@ async function* invest(
       receipt: receiptFingerprint(payment.reference),
       purchase,
       ticker,
-      evidence: evidenceFingerprint(evidence),
+      evidence,
       // Accept the price moving by 2% at most between looking and buying.
       min_shares: (expected * 98n) / 100n || 1n,
     });
@@ -168,6 +200,36 @@ async function* invest(
     if (!(error instanceof ContractRefusal)) throw error;
     yield stopped(error.code);
   }
+}
+
+/** Sends dollars from the sponsor's wallet on Arc to the plan on Stellar. */
+export async function* fund(
+  planId: number,
+  dollars: number,
+  then?: Transfer["then"],
+): AsyncGenerator<Step> {
+  if (dollars > (await agentAllowance())) {
+    yield stopped("NoAllowance");
+    return;
+  }
+  yield { type: "sending", dollars };
+  const burn = await sendToPlan(dollars, await depositAddress(planId));
+  yield {
+    type: "sent",
+    dollars,
+    url: arcTx(burn),
+    transfer: seal({ planId, burn, then } satisfies Transfer),
+  };
+}
+
+export const openTransfer = (sealed: string) => unseal<Transfer>(sealed);
+
+/** Checks on a transfer once. Yields nothing while it is still on its way. */
+export async function* arrive({ planId, burn, then }: Transfer): AsyncGenerator<Step> {
+  const got = await receive(planId, burn);
+  if (!got) return;
+  yield { type: "arrived", dollars: got.dollars, url: explorerTx(got.hash) };
+  if (then) yield* buy(planId, then.payment, then.ticker, Buffer.from(then.evidence, "hex"));
 }
 
 const stopped = (code: string): Step => ({

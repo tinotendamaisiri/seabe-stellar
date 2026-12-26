@@ -1,12 +1,13 @@
 #![no_std]
-//! Seabe: a family in several countries keeps one pot of dollars. When one of
-//! them pays a shop, the pot matches a share of it, and that person ends up
-//! owning shares in the company they bought from, wherever it is traded.
+//! Seabe: a family in several countries keeps one pot of dollars. The family
+//! sets what an hour in an app or a thousand AI tokens is worth to it, and the
+//! person who spent that time ends up owning shares in the company behind it.
 //!
-//! An AI agent reads the purchases, finds the company behind the shop and works
-//! out which market it trades in. This contract is the part the agent cannot
-//! argue with: it holds the money, caps what each person and each country can
-//! use, accepts each payment once, and pays nobody but the brokers.
+//! An AI agent reads how much each app was used and finds the company that owns
+//! it. This contract is the part the agent cannot argue with: it holds the money
+//! and the family's rates, works out what the usage is worth, caps what each
+//! person can use, pays for each minute and token once, and pays nobody but the
+//! brokers.
 //!
 //! Money crosses blockchains in both directions over Circle's CCTP. Each pot
 //! has its own deposit address, so whatever arrives there can only be credited
@@ -43,21 +44,21 @@ pub enum Error {
     InvalidRule = 3,
     /// The sponsor or the agent has paused this plan.
     PlanPaused = 4,
-    /// This payment has already been matched.
-    ReceiptUsed = 5,
-    /// The purchase is larger than the sponsor said could be genuine.
-    PurchaseTooLarge = 6,
+    /// This much use of this app on this day has already been paid for.
+    AlreadyCounted = 5,
+    /// The app was used past the point where the family stops paying for it.
+    DailyMaxReached = 6,
     /// Nothing is left of this period's cap.
     CapReached = 7,
-    /// The plan has too little money for this match.
+    /// The plan has too little money for this use.
     NotEnoughFunds = 8,
     /// The broker has not listed this company.
     NotListed = 9,
     /// The broker's price is too old to trade on.
     StalePrice = 10,
-    /// The broker does not hold enough shares to back this purchase.
+    /// The broker does not hold enough shares to back this.
     NotBacked = 11,
-    /// The price moved past what the agent agreed to, or the match is too
+    /// The price moved past what the agent agreed to, or the amount is too
     /// small to buy anything.
     TooFewShares = 12,
     /// Plans can't be held in this token.
@@ -68,6 +69,8 @@ pub enum Error {
     NotInFamily = 15,
     /// No broker works in this market, or it is not reached this way.
     UnknownMarket = 16,
+    /// The family set no rate for this kind of use.
+    NoRate = 17,
 }
 
 /// A broker's contract on another blockchain, as CCTP addresses it.
@@ -98,16 +101,25 @@ pub struct Config {
     pub max_price_age: u64,
 }
 
+/// What one kind of use is worth to the family, such as minutes or AI tokens.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rate {
+    /// What `per` units earn, in token units.
+    pub price: i128,
+    pub per: u32,
+    /// Units that count per person, app and day. Going past it earns nothing,
+    /// so the pot never pays anyone to keep scrolling.
+    pub daily_max: u64,
+}
+
 /// What the sponsor allows. Only the sponsor can change it.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Rule {
-    /// Share of each purchase to match, in hundredths of a percent.
-    pub match_bps: u32,
+    pub rates: Map<Symbol, Rate>,
     /// Most that can be invested in one period.
     pub period_cap: i128,
-    /// Purchases above this are refused outright.
-    pub max_purchase: i128,
     /// How the cap is divided between markets, in hundredths of a percent.
     pub split: Map<Symbol, u32>,
 }
@@ -146,17 +158,19 @@ impl Plan {
     }
 }
 
-/// One purchase the agent wants to match.
+/// How much one person used one app on one day, and the share that owns it.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Purchase {
+pub struct Usage {
     pub member: Address,
-    /// Keyed fingerprint of the payment message.
-    pub receipt: BytesN<32>,
-    /// What the member paid the shop.
-    pub paid: i128,
+    /// Which of the family's rates applies.
+    pub kind: Symbol,
+    /// Keyed fingerprint of the person, the app and the day.
+    pub day: BytesN<32>,
+    /// The day's total so far. Only what is new since the last report counts.
+    pub units: u64,
     pub ticker: Symbol,
-    /// Fingerprint of the agent's proof that `ticker` owns the shop.
+    /// Fingerprint of the agent's proof that `ticker` owns the app.
     pub evidence: BytesN<32>,
     /// Fewest shares the agent accepts, at the price it saw.
     pub min_shares: i128,
@@ -189,7 +203,8 @@ enum DataKey {
     Plan(u32),
     Listing(Symbol),
     Holding(Address, Symbol),
-    Receipt(BytesN<32>),
+    /// Units already paid for, by the fingerprint of the day.
+    Counted(BytesN<32>),
 }
 
 #[contractclient(name = "InboxClient")]
@@ -393,7 +408,7 @@ impl Seabe {
 
     // ---- Family member ----
 
-    /// A member can hold their own matches below the pot's cap, or stop them
+    /// A member can keep their own amount below the pot's cap, or stop them
     /// with zero. `None` lifts it again. They can never raise the pot's cap.
     pub fn set_member_cap(
         env: Env,
@@ -446,20 +461,20 @@ impl Seabe {
 
     // ---- Agent ----
 
-    /// Matches one purchase with shares in the home market. The purchase picks
+    /// Turns use of one app into shares in the home market. What was used picks
     /// the company; the family's rule and the broker's report decide the rest.
-    pub fn invest(env: Env, id: u32, purchase: Purchase) -> Result<Investment, Error> {
+    pub fn invest(env: Env, id: u32, usage: Usage) -> Result<Investment, Error> {
         let config = config(&env);
         config.agent.require_auth();
-        let (plan, amount) = spend(&env, id, &config.home, &purchase, 1)?;
-        let Purchase {
+        let (plan, amount) = spend(&env, id, &config.home, &usage, 1)?;
+        let receipt = receipt(&env, &usage);
+        let Usage {
             member,
-            receipt,
             ticker,
             evidence,
             min_shares,
             ..
-        } = purchase;
+        } = usage;
 
         let listing_key = DataKey::Listing(ticker.clone());
         let mut listing: Listing = load(&env, &listing_key).ok_or(Error::NotListed)?;
@@ -497,23 +512,18 @@ impl Seabe {
         Ok(Investment { amount, shares })
     }
 
-    /// Matches one purchase with shares in a market on another blockchain. The
+    /// Turns use of one app into shares in a market on another blockchain. The
     /// dollars travel with an order only this contract can write, so whoever
     /// delivers them can't change what they buy or for whom.
-    pub fn invest_abroad(
-        env: Env,
-        id: u32,
-        market: Symbol,
-        purchase: Purchase,
-    ) -> Result<i128, Error> {
+    pub fn invest_abroad(env: Env, id: u32, market: Symbol, usage: Usage) -> Result<i128, Error> {
         let config = config(&env);
         config.agent.require_auth();
         let desk = config
             .desks
             .get(market.clone())
             .ok_or(Error::UnknownMarket)?;
-        let (plan, amount) = spend(&env, id, &market, &purchase, CCTP_STEP)?;
-        if amount == 0 || purchase.min_shares <= 0 {
+        let (plan, amount) = spend(&env, id, &market, &usage, CCTP_STEP)?;
+        if amount == 0 || usage.min_shares <= 0 {
             return Err(Error::TooFewShares);
         }
 
@@ -524,7 +534,8 @@ impl Seabe {
             &amount,
             &env.ledger().sequence(),
         );
-        let order = order(&env, &purchase, &inbox(&env, id).deployed_address());
+        let receipt = receipt(&env, &usage);
+        let order = order(&env, &usage, &receipt, &inbox(&env, id).deployed_address());
         MessengerClient::new(&env, &config.messenger).deposit_for_burn_with_hook(
             &here,
             &amount,
@@ -539,12 +550,12 @@ impl Seabe {
         );
         SentAbroad {
             id,
-            ticker: purchase.ticker,
+            ticker: usage.ticker,
             market,
-            member: purchase.member,
+            member: usage.member,
             amount,
-            receipt: purchase.receipt,
-            evidence: purchase.evidence,
+            receipt,
+            evidence: usage.evidence,
         }
         .publish(&env);
         Ok(amount)
@@ -614,8 +625,9 @@ impl Seabe {
         load(&env, &DataKey::Holding(member, ticker)).unwrap_or(0)
     }
 
-    pub fn is_receipt_used(env: Env, receipt: BytesN<32>) -> bool {
-        env.storage().persistent().has(&DataKey::Receipt(receipt))
+    /// Units of one day's use of one app that have been paid for.
+    pub fn get_counted(env: Env, day: BytesN<32>) -> u64 {
+        load(&env, &DataKey::Counted(day)).unwrap_or(0)
     }
 
     /// Whether the broker still holds every share promised to families.
@@ -633,40 +645,47 @@ fn inbox(env: &Env, id: u32) -> DeployerWithAddress {
         .with_current_contract(BytesN::from_array(env, &salt))
 }
 
-/// Applies every limit to one purchase and takes the match out of the pot. It
-/// is rounded down to a multiple of `step`. An error later in the same call
-/// undoes all of this.
+/// Works out what the new use is worth, applies every limit and takes the money
+/// out of the pot. It is rounded down to a multiple of `step`. An error later
+/// in the same call undoes all of this.
 fn spend(
     env: &Env,
     id: u32,
     market: &Symbol,
-    purchase: &Purchase,
+    usage: &Usage,
     step: i128,
 ) -> Result<(Plan, i128), Error> {
     let mut plan = plan(env, id)?;
     if plan.paused {
         return Err(Error::PlanPaused);
     }
-    if !plan.members.contains(&purchase.member) {
+    if !plan.members.contains(&usage.member) {
         return Err(Error::NotInFamily);
     }
-    let receipt = DataKey::Receipt(purchase.receipt.clone());
-    if env.storage().persistent().has(&receipt) {
-        return Err(Error::ReceiptUsed);
-    }
-    if purchase.paid <= 0 {
+    let rate = plan
+        .rule
+        .rates
+        .get(usage.kind.clone())
+        .ok_or(Error::NoRate)?;
+    if usage.units == 0 {
         return Err(Error::InvalidAmount);
     }
-    if purchase.paid > plan.rule.max_purchase {
-        return Err(Error::PurchaseTooLarge);
+    let day = DataKey::Counted(usage.day.clone());
+    let counted: u64 = load(env, &day).unwrap_or(0);
+    if usage.units <= counted {
+        return Err(Error::AlreadyCounted);
+    }
+    let new = usage.units.min(rate.daily_max) - counted.min(rate.daily_max);
+    if new == 0 {
+        return Err(Error::DailyMaxReached);
     }
 
     roll_period(env, &mut plan);
-    let left = plan.left(&purchase.member, market);
+    let left = plan.left(&usage.member, market);
     if left <= 0 {
         return Err(Error::CapReached);
     }
-    let amount = (purchase.paid * plan.rule.match_bps as i128 / BPS).min(left);
+    let amount = (new as i128 * rate.price / rate.per as i128).min(left);
     let amount = amount - amount % step;
     if amount > plan.balance {
         return Err(Error::NotEnoughFunds);
@@ -674,10 +693,18 @@ fn spend(
     plan.balance -= amount;
     plan.spent += amount;
     add(&mut plan.spent_by_market, market, amount);
-    add(&mut plan.spent_by_member, &purchase.member, amount);
+    add(&mut plan.spent_by_member, &usage.member, amount);
     save(env, &DataKey::Plan(id), &plan);
-    save(env, &receipt, &id);
+    save(env, &day, &usage.units);
     Ok((plan, amount))
+}
+
+/// Names one order: the day's fingerprint followed by the units, hashed. A
+/// later report for the same day has more units, so it gets another name.
+fn receipt(env: &Env, usage: &Usage) -> BytesN<32> {
+    let mut bytes = Bytes::from(usage.day.clone());
+    bytes.extend_from_array(&usage.units.to_be_bytes());
+    env.crypto().sha256(&bytes).to_bytes()
 }
 
 fn add<K>(totals: &mut Map<K, i128>, key: &K, amount: i128)
@@ -693,12 +720,12 @@ where
 /// What a desk abroad needs to know, 192 bytes in a fixed order: the member's
 /// address (56), the ticker (32), the fewest shares to accept (16), the receipt
 /// (32), and the deposit address to send the money back to (56).
-fn order(env: &Env, purchase: &Purchase, refund_to: &Address) -> Bytes {
+fn order(env: &Env, usage: &Usage, receipt: &BytesN<32>, refund_to: &Address) -> Bytes {
     let mut order = Bytes::new(env);
-    order.append(&text(env, &purchase.member));
-    order.append(&symbol(env, &purchase.ticker));
-    order.extend_from_array(&purchase.min_shares.to_be_bytes());
-    order.append(purchase.receipt.as_ref());
+    order.append(&text(env, &usage.member));
+    order.append(&symbol(env, &usage.ticker));
+    order.extend_from_array(&usage.min_shares.to_be_bytes());
+    order.append(receipt.as_ref());
     order.append(&text(env, refund_to));
     order
 }
@@ -729,14 +756,16 @@ fn check_rule(env: &Env, rule: &Rule) -> Result<(), Error> {
         }
         total += share as i128;
     }
-    let valid = (1..=BPS as u32).contains(&rule.match_bps)
+    let rates = !rule.rates.is_empty()
+        && rule.rates.values().iter().all(|rate| {
+            // Keeps `units * price` far away from overflow.
+            (1..=i64::MAX as i128).contains(&rate.price) && rate.per > 0 && rate.daily_max > 0
+        });
+    let valid = rates
         && rule.period_cap > 0
-        && rule.max_purchase > 0
         && total == BPS
         // Keeps `period_cap * share` far away from overflow.
-        && rule.period_cap <= i64::MAX as i128
-        // Keeps `purchase * match_bps` far away from overflow.
-        && rule.max_purchase <= i64::MAX as i128;
+        && rule.period_cap <= i64::MAX as i128;
     if valid {
         Ok(())
     } else {

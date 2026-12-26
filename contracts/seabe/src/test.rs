@@ -13,6 +13,8 @@ const SIM: Symbol = symbol_short!("SIM");
 const NKE: Symbol = symbol_short!("NKE");
 const HARARE: Symbol = symbol_short!("HARARE");
 const NEW_YORK: Symbol = symbol_short!("NEW_YORK");
+const SCREEN: Symbol = symbol_short!("SCREEN");
+const TOKENS: Symbol = symbol_short!("TOKENS");
 const DESK: [u8; 32] = [7; 32];
 
 /// Built first by `stellar contract build`.
@@ -108,14 +110,33 @@ fn setup() -> Setup {
     s
 }
 
-/// Match 2% of purchases up to $50, at most $5 a period, all of it in Harare.
+/// A cent a minute for up to 2 hours per app and day, a cent per 1,000 tokens
+/// for up to 100,000, and at most $5 a period, all of it in Harare.
 fn rule(env: &Env) -> Rule {
+    let minutes = Rate {
+        price: USD / 100,
+        per: 1,
+        daily_max: 120,
+    };
+    let tokens = Rate {
+        price: USD / 100,
+        per: 1_000,
+        daily_max: 100_000,
+    };
     Rule {
-        match_bps: 200,
+        rates: map![env, (SCREEN, minutes), (TOKENS, tokens)],
         period_cap: 5 * USD,
-        max_purchase: 50 * USD,
         split: map![env, (HARARE, 10_000)],
     }
+}
+
+/// The same with ten times the rate for screen time, to reach the caps sooner.
+fn generous(env: &Env) -> Rule {
+    let mut rule = rule(env);
+    let mut minutes = rule.rates.get(SCREEN).unwrap();
+    minutes.price = USD / 10;
+    rule.rates.set(SCREEN, minutes);
+    rule
 }
 
 impl Setup {
@@ -134,30 +155,34 @@ impl Setup {
     fn family(&self) -> Vec<Address> {
         vec![&self.env, self.member.clone(), self.son.clone()]
     }
-    fn purchase(&self, receipt: u8, paid: i128) -> Purchase {
-        Purchase {
+    fn usage(&self, day: u8, minutes: u64) -> Usage {
+        Usage {
             member: self.member.clone(),
-            receipt: self.hash(receipt),
-            paid,
+            kind: SCREEN,
+            day: self.hash(day),
+            units: minutes,
             ticker: SIM,
             evidence: self.hash(200),
             min_shares: 1,
         }
     }
-    fn buy(&self, id: u32, receipt: u8, paid: i128) -> Result<Investment, Error> {
-        match self.app.try_invest(&id, &self.purchase(receipt, paid)) {
+    fn invest(&self, id: u32, usage: Usage) -> Result<Investment, Error> {
+        match self.app.try_invest(&id, &usage) {
             Ok(ok) => Ok(ok.unwrap()),
             Err(err) => Err(err.unwrap()),
         }
     }
-    /// The son buys sneakers, and Nike trades in New York.
-    fn buy_abroad(&self, id: u32, receipt: u8, paid: i128) -> Result<i128, Error> {
-        let sneakers = Purchase {
+    fn buy(&self, id: u32, day: u8, minutes: u64) -> Result<Investment, Error> {
+        self.invest(id, self.usage(day, minutes))
+    }
+    /// The son's app belongs to a company that trades in New York.
+    fn buy_abroad(&self, id: u32, day: u8, minutes: u64) -> Result<i128, Error> {
+        let usage = Usage {
             member: self.son.clone(),
             ticker: NKE,
-            ..self.purchase(receipt, paid)
+            ..self.usage(day, minutes)
         };
-        match self.app.try_invest_abroad(&id, &NEW_YORK, &sneakers) {
+        match self.app.try_invest_abroad(&id, &NEW_YORK, &usage) {
             Ok(ok) => Ok(ok.unwrap()),
             Err(err) => Err(err.unwrap()),
         }
@@ -172,11 +197,11 @@ impl Setup {
 }
 
 #[test]
-fn a_purchase_becomes_shares() {
+fn screen_time_becomes_shares() {
     let s = setup();
     let id = s.plan(rule(&s.env));
-    let got = s.buy(id, 1, 5 * USD).unwrap();
-    // 2% of $5 is 10 cents, which buys 0.181818 of a $0.55 share.
+    let got = s.buy(id, 1, 10).unwrap();
+    // 10 minutes at a cent each is 10 cents, which buys 0.181818 of a $0.55 share.
     assert_eq!(
         got,
         Investment {
@@ -193,47 +218,73 @@ fn a_purchase_becomes_shares() {
 }
 
 #[test]
-fn the_same_payment_counts_once_even_across_plans() {
+fn ai_tokens_are_paid_by_the_thousand() {
     let s = setup();
-    let first = s.plan(rule(&s.env));
-    let second = s.plan(rule(&s.env));
-    s.buy(first, 1, 5 * USD).unwrap();
-    assert!(s.app.is_receipt_used(&s.hash(1)));
-    assert_eq!(s.buy(first, 1, 5 * USD), Err(Error::ReceiptUsed));
-    assert_eq!(s.buy(second, 1, 5 * USD), Err(Error::ReceiptUsed));
-    assert_eq!(s.usd.balance(&s.broker), USD / 10);
+    let id = s.plan(rule(&s.env));
+    let mut tokens = s.usage(1, 12_500);
+    tokens.kind = TOKENS;
+    assert_eq!(s.invest(id, tokens).unwrap().amount, USD / 8);
 }
 
 #[test]
-fn an_absurd_purchase_is_refused() {
+fn a_kind_of_use_without_a_rate_is_refused() {
     let s = setup();
-    let id = s.plan(rule(&s.env));
-    assert_eq!(s.buy(id, 1, 1_000_000 * USD), Err(Error::PurchaseTooLarge));
-    assert_eq!(s.buy(id, 1, i128::MAX), Err(Error::PurchaseTooLarge));
-    assert_eq!(s.buy(id, 1, 0), Err(Error::InvalidAmount));
-    assert_eq!(s.buy(id, 1, -5 * USD), Err(Error::InvalidAmount));
+    let mut only_screen = rule(&s.env);
+    only_screen.rates.remove(TOKENS);
+    let id = s.plan(only_screen);
+    let mut tokens = s.usage(1, 5_000);
+    tokens.kind = TOKENS;
+    assert_eq!(s.invest(id, tokens), Err(Error::NoRate));
     s.assert_untouched(id);
 }
 
 #[test]
-fn the_cap_trims_the_last_match_then_stops_until_the_next_period() {
+fn each_minute_counts_once_even_across_plans() {
     let s = setup();
-    let mut generous = rule(&s.env);
-    generous.match_bps = 700;
-    let id = s.plan(generous);
-    // 7% of $50 is $3.50, so the second match only gets the last $1.50.
-    assert_eq!(s.buy(id, 1, 50 * USD).unwrap().amount, 35 * USD / 10);
-    assert_eq!(s.buy(id, 2, 50 * USD).unwrap().amount, 15 * USD / 10);
-    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+    let first = s.plan(rule(&s.env));
+    let second = s.plan(rule(&s.env));
+    s.buy(first, 1, 10).unwrap();
+    assert_eq!(s.app.get_counted(&s.hash(1)), 10);
+    assert_eq!(s.buy(first, 1, 10), Err(Error::AlreadyCounted));
+    assert_eq!(s.buy(first, 1, 9), Err(Error::AlreadyCounted));
+    assert_eq!(s.buy(second, 1, 10), Err(Error::AlreadyCounted));
+    assert_eq!(s.usd.balance(&s.broker), USD / 10);
+
+    // Later the same day only the new minutes count.
+    assert_eq!(s.buy(first, 1, 25).unwrap().amount, 15 * USD / 100);
+    assert_eq!(s.app.get_counted(&s.hash(1)), 25);
+}
+
+#[test]
+fn scrolling_past_the_daily_maximum_earns_nothing() {
+    let s = setup();
+    let id = s.plan(rule(&s.env));
+    assert_eq!(s.buy(id, 1, 100).unwrap().amount, USD);
+    // 20 minutes are left of this app's 120.
+    assert_eq!(s.buy(id, 1, u64::MAX).unwrap().amount, USD / 5);
+    assert_eq!(s.buy(id, 1, u64::MAX), Err(Error::AlreadyCounted));
+    assert_eq!(s.buy(id, 2, 300).unwrap().amount, 120 * USD / 100);
+    assert_eq!(s.buy(id, 2, 301), Err(Error::DailyMaxReached));
+    assert_eq!(s.buy(id, 3, 0), Err(Error::InvalidAmount));
+}
+
+#[test]
+fn the_cap_trims_the_last_buy_then_stops_until_the_next_period() {
+    let s = setup();
+    let id = s.plan(generous(&s.env));
+    // 35 minutes at 10 cents are $3.50, so the second buy gets the last $1.50.
+    assert_eq!(s.buy(id, 1, 35).unwrap().amount, 35 * USD / 10);
+    assert_eq!(s.buy(id, 2, 35).unwrap().amount, 15 * USD / 10);
+    assert_eq!(s.buy(id, 3, 35), Err(Error::CapReached));
 
     s.env.ledger().set_timestamp(START + PERIOD_SECONDS - 1);
-    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+    assert_eq!(s.buy(id, 3, 35), Err(Error::CapReached));
 
     s.env.ledger().set_timestamp(START + PERIOD_SECONDS);
     assert_eq!(s.app.get_plan(&id).spent, 0);
     s.app
         .report_holdings(&SIM, &(55 * USD / 100), &(100 * SHARE_UNIT));
-    assert_eq!(s.buy(id, 3, 50 * USD).unwrap().amount, 35 * USD / 10);
+    assert_eq!(s.buy(id, 3, 35).unwrap().amount, 35 * USD / 10);
 }
 
 #[test]
@@ -242,8 +293,8 @@ fn never_promises_more_shares_than_the_broker_holds() {
     let id = s.plan(rule(&s.env));
     s.app
         .report_holdings(&SIM, &(55 * USD / 100), &(SHARE_UNIT / 5));
-    s.buy(id, 1, 5 * USD).unwrap();
-    assert_eq!(s.buy(id, 2, 5 * USD), Err(Error::NotBacked));
+    s.buy(id, 1, 10).unwrap();
+    assert_eq!(s.buy(id, 2, 10), Err(Error::NotBacked));
 
     // A broker that sells shares it owes to families is exposed at once.
     assert!(s.app.is_backed(&SIM));
@@ -258,11 +309,11 @@ fn old_prices_and_unknown_companies_are_refused() {
     let s = setup();
     let id = s.plan(rule(&s.env));
     let unknown = symbol_short!("NOPE");
-    let mut elsewhere = s.purchase(1, USD);
+    let mut elsewhere = s.usage(1, 10);
     elsewhere.ticker = unknown;
     assert_eq!(s.app.try_invest(&id, &elsewhere), Err(Ok(Error::NotListed)));
     s.env.ledger().set_timestamp(START + 86_401);
-    assert_eq!(s.buy(id, 1, 5 * USD), Err(Error::StalePrice));
+    assert_eq!(s.buy(id, 1, 10), Err(Error::StalePrice));
     s.assert_untouched(id);
 }
 
@@ -272,7 +323,7 @@ fn a_price_jump_the_agent_did_not_agree_to_is_refused() {
     let id = s.plan(rule(&s.env));
     s.app
         .report_holdings(&SIM, &(55 * USD), &(100 * SHARE_UNIT));
-    let mut careful = s.purchase(1, 5 * USD);
+    let mut careful = s.usage(1, 10);
     careful.min_shares = 180_000;
     assert_eq!(
         s.app.try_invest(&id, &careful),
@@ -282,9 +333,13 @@ fn a_price_jump_the_agent_did_not_agree_to_is_refused() {
 }
 
 #[test]
-fn a_match_too_small_to_buy_anything_is_refused() {
+fn an_amount_too_small_to_buy_anything_is_refused() {
     let s = setup();
-    let id = s.plan(rule(&s.env));
+    let mut tiny = rule(&s.env);
+    let mut minutes = tiny.rates.get(SCREEN).unwrap();
+    minutes.price = 1;
+    tiny.rates.set(SCREEN, minutes);
+    let id = s.plan(tiny);
     assert_eq!(s.buy(id, 1, 1), Err(Error::TooFewShares));
     s.assert_untouched(id);
 }
@@ -294,7 +349,7 @@ fn the_agent_can_pause_but_only_the_sponsor_can_resume() {
     let s = setup();
     let id = s.plan(rule(&s.env));
     s.app.agent_pause(&id);
-    assert_eq!(s.buy(id, 1, 5 * USD), Err(Error::PlanPaused));
+    assert_eq!(s.buy(id, 1, 10), Err(Error::PlanPaused));
 
     // The agent's signature is not enough to resume.
     let resume = MockAuthInvoke {
@@ -315,7 +370,7 @@ fn the_agent_can_pause_but_only_the_sponsor_can_resume() {
 
     s.env.mock_all_auths();
     s.app.set_paused(&id, &false);
-    s.buy(id, 1, 5 * USD).unwrap();
+    s.buy(id, 1, 10).unwrap();
 }
 
 #[test]
@@ -323,7 +378,7 @@ fn nobody_but_the_agent_can_invest() {
     let s = setup();
     let id = s.plan(rule(&s.env));
     for outsider in [&s.sponsor, &s.member, &s.broker] {
-        let args = (id, s.purchase(1, 5 * USD));
+        let args = (id, s.usage(1, 10));
         let invoke = MockAuthInvoke {
             contract: &s.app.address,
             fn_name: "invest",
@@ -337,7 +392,7 @@ fn nobody_but_the_agent_can_invest() {
         assert!(s
             .app
             .mock_auths(&auth)
-            .try_invest(&id, &s.purchase(1, 5 * USD))
+            .try_invest(&id, &s.usage(1, 10))
             .is_err());
     }
 }
@@ -368,7 +423,7 @@ fn the_agent_cannot_touch_the_money_or_the_rules() {
 fn the_sponsor_gets_unspent_money_back_even_while_paused() {
     let s = setup();
     let id = s.plan(rule(&s.env));
-    s.buy(id, 1, 5 * USD).unwrap();
+    s.buy(id, 1, 10).unwrap();
     s.app.agent_pause(&id);
     assert_eq!(s.app.withdraw(&id), 20 * USD - USD / 10);
     assert_eq!(s.usd.balance(&s.sponsor), 100 * USD - USD / 10);
@@ -389,23 +444,37 @@ fn one_plan_cannot_spend_another_plans_money() {
         &(USD / 20),
     );
     s.plan(rule(&s.env));
-    assert_eq!(s.buy(poor, 1, 5 * USD), Err(Error::NotEnoughFunds));
+    assert_eq!(s.buy(poor, 1, 10), Err(Error::NotEnoughFunds));
     s.app.top_up(&poor, &USD);
-    s.buy(poor, 1, 5 * USD).unwrap();
+    s.buy(poor, 1, 10).unwrap();
 }
 
 #[test]
 fn bad_rules_are_refused() {
     let s = setup();
-    let mut none = rule(&s.env);
-    none.match_bps = 0;
-    let mut over = rule(&s.env);
-    over.match_bps = 10_001;
+    let with = |price, per, daily_max| {
+        let mut rule = rule(&s.env);
+        let rate = Rate {
+            price,
+            per,
+            daily_max,
+        };
+        rule.rates.set(SCREEN, rate);
+        rule
+    };
+    let mut no_rates = rule(&s.env);
+    no_rates.rates = Map::new(&s.env);
     let mut no_cap = rule(&s.env);
     no_cap.period_cap = 0;
-    let mut huge = rule(&s.env);
-    huge.max_purchase = i128::MAX;
-    for bad in [none, over, no_cap, huge] {
+    let bad = [
+        no_rates,
+        no_cap,
+        with(0, 1, 1),
+        with(i128::MAX, 1, 1),
+        with(1, 0, 1),
+        with(1, 1, 0),
+    ];
+    for bad in bad {
         assert_eq!(
             s.app
                 .try_create_plan(&s.sponsor, &s.family(), &s.usd.address, &bad, &USD),
@@ -438,7 +507,7 @@ fn money_sent_to_a_plans_address_funds_that_plan_only() {
     let (first, second) = (open(), open());
     let address = s.app.deposit_address(&first);
     assert_ne!(address, s.app.deposit_address(&second));
-    assert_eq!(s.buy(first, 1, 5 * USD), Err(Error::NotEnoughFunds));
+    assert_eq!(s.buy(first, 1, 10), Err(Error::NotEnoughFunds));
 
     // What a bridge does: pay an address where nothing is deployed yet.
     s.usd.transfer(&s.sponsor, &address, &(3 * USD));
@@ -449,7 +518,7 @@ fn money_sent_to_a_plans_address_funds_that_plan_only() {
     assert_eq!(s.app.get_plan(&first).balance, 3 * USD);
     assert_eq!(s.app.get_plan(&second).balance, 0);
     assert_eq!(s.app.try_collect(&first), Err(Ok(Error::NothingToCollect)));
-    s.buy(first, 1, 5 * USD).unwrap();
+    s.buy(first, 1, 10).unwrap();
 
     // The address keeps working, and it doesn't change.
     s.usd.transfer(&s.sponsor, &address, &USD);
@@ -481,22 +550,20 @@ fn anyone_can_collect_but_nobody_can_empty_a_deposit_address() {
 #[test]
 fn the_member_can_lower_the_cap_but_never_raise_it() {
     let s = setup();
-    let mut generous = rule(&s.env);
-    generous.match_bps = 1_000;
-    let id = s.plan(generous);
+    let id = s.plan(generous(&s.env));
 
     s.app.set_member_cap(&id, &s.member, &Some(2 * USD));
     assert_eq!(s.env.auths()[0].0, s.member);
-    assert_eq!(s.buy(id, 1, 50 * USD).unwrap().amount, 2 * USD);
-    assert_eq!(s.buy(id, 2, 50 * USD), Err(Error::CapReached));
+    assert_eq!(s.buy(id, 1, 50).unwrap().amount, 2 * USD);
+    assert_eq!(s.buy(id, 2, 50), Err(Error::CapReached));
 
     // Asking for more than the sponsor allows changes nothing: $5 in total.
     s.app.set_member_cap(&id, &s.member, &Some(100 * USD));
-    assert_eq!(s.buy(id, 2, 50 * USD).unwrap().amount, 3 * USD);
-    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+    assert_eq!(s.buy(id, 2, 50).unwrap().amount, 3 * USD);
+    assert_eq!(s.buy(id, 3, 50), Err(Error::CapReached));
 
     s.app.set_member_cap(&id, &s.member, &None);
-    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+    assert_eq!(s.buy(id, 3, 50), Err(Error::CapReached));
     assert_eq!(
         s.app.try_set_member_cap(&id, &s.member, &Some(-1)),
         Err(Ok(Error::InvalidAmount))
@@ -509,27 +576,26 @@ fn a_member_can_stop_investing_and_the_sponsor_cannot_override_it() {
     let id = s.plan(rule(&s.env));
     s.app.set_member_cap(&id, &s.member, &Some(0));
     s.app.set_rule(&id, &rule(&s.env));
-    assert_eq!(s.buy(id, 1, 5 * USD), Err(Error::CapReached));
+    assert_eq!(s.buy(id, 1, 10), Err(Error::CapReached));
     s.assert_untouched(id);
 
     s.env.set_auths(&[]);
     assert!(s.app.try_set_member_cap(&id, &s.member, &None).is_err());
 }
 
-/// Half of the cap for each country, and 10% of every purchase.
+/// Half of the cap for each country, and 10 cents a minute.
 fn shared(s: &Setup) -> u32 {
     s.plan(Rule {
-        match_bps: 1_000,
         split: map![&s.env, (HARARE, 5_000), (NEW_YORK, 5_000)],
-        ..rule(&s.env)
+        ..generous(&s.env)
     })
 }
 
 #[test]
-fn a_purchase_abroad_sends_dollars_with_an_order_nobody_can_change() {
+fn buying_abroad_sends_dollars_with_an_order_nobody_can_change() {
     let s = setup();
     let id = shared(&s);
-    assert_eq!(s.buy_abroad(id, 1, 12 * USD), Ok(12 * USD / 10));
+    assert_eq!(s.buy_abroad(id, 1, 12), Ok(12 * USD / 10));
     assert_eq!(s.usd.balance(&s.circle_id), 12 * USD / 10);
     assert_eq!(s.app.get_plan(&id).balance, 20 * USD - 12 * USD / 10);
     // Shares abroad are counted there, not here.
@@ -549,27 +615,30 @@ fn a_purchase_abroad_sends_dollars_with_an_order_nobody_can_change() {
         letter.slice(88..104),
         Bytes::from_array(&s.env, &1i128.to_be_bytes())
     );
-    assert_eq!(letter.slice(104..136), Bytes::from(s.hash(1)));
+    let mut day_and_units = Bytes::from(s.hash(1));
+    day_and_units.extend_from_array(&12u64.to_be_bytes());
+    let receipt = s.env.crypto().sha256(&day_and_units).to_bytes();
+    assert_eq!(letter.slice(104..136), Bytes::from(receipt));
     assert_eq!(letter.slice(136..), text(&s.app.deposit_address(&id)));
 
-    // The same payment can't be used again, in either country.
-    assert_eq!(s.buy_abroad(id, 1, 12 * USD), Err(Error::ReceiptUsed));
-    assert_eq!(s.buy(id, 1, 12 * USD), Err(Error::ReceiptUsed));
+    // The same minutes can't be used again, in either country.
+    assert_eq!(s.buy_abroad(id, 1, 12), Err(Error::AlreadyCounted));
+    assert_eq!(s.buy(id, 1, 12), Err(Error::AlreadyCounted));
 }
 
 #[test]
 fn each_country_gets_no_more_than_its_part_of_the_cap() {
     let s = setup();
     let id = shared(&s);
-    // 10% of $50 is $5, but New York's part is $2.50.
-    assert_eq!(s.buy_abroad(id, 1, 50 * USD), Ok(25 * USD / 10));
-    assert_eq!(s.buy_abroad(id, 2, 50 * USD), Err(Error::CapReached));
+    // 50 minutes are $5, but New York's part is $2.50.
+    assert_eq!(s.buy_abroad(id, 1, 50), Ok(25 * USD / 10));
+    assert_eq!(s.buy_abroad(id, 2, 50), Err(Error::CapReached));
     // Harare's part is still there for Mom.
-    assert_eq!(s.buy(id, 2, 50 * USD).unwrap().amount, 25 * USD / 10);
-    assert_eq!(s.buy(id, 3, 50 * USD), Err(Error::CapReached));
+    assert_eq!(s.buy(id, 2, 50).unwrap().amount, 25 * USD / 10);
+    assert_eq!(s.buy(id, 3, 50), Err(Error::CapReached));
 
     s.env.ledger().set_timestamp(START + PERIOD_SECONDS);
-    assert_eq!(s.buy_abroad(id, 3, 50 * USD), Ok(25 * USD / 10));
+    assert_eq!(s.buy_abroad(id, 3, 50), Ok(25 * USD / 10));
 }
 
 #[test]
@@ -577,8 +646,8 @@ fn one_members_own_cap_leaves_the_others_alone() {
     let s = setup();
     let id = shared(&s);
     s.app.set_member_cap(&id, &s.member, &Some(0));
-    assert_eq!(s.buy(id, 1, 5 * USD), Err(Error::CapReached));
-    s.buy_abroad(id, 1, 5 * USD).unwrap();
+    assert_eq!(s.buy(id, 1, 10), Err(Error::CapReached));
+    s.buy_abroad(id, 1, 10).unwrap();
 }
 
 #[test]
@@ -586,12 +655,9 @@ fn strangers_and_unknown_markets_are_refused() {
     let s = setup();
     let id = shared(&s);
     let stranger = Address::generate(&s.env);
-    let mut purchase = s.purchase(1, 5 * USD);
-    purchase.member = stranger.clone();
-    assert_eq!(
-        s.app.try_invest(&id, &purchase),
-        Err(Ok(Error::NotInFamily))
-    );
+    let mut usage = s.usage(1, 10);
+    usage.member = stranger.clone();
+    assert_eq!(s.app.try_invest(&id, &usage), Err(Ok(Error::NotInFamily)));
     assert_eq!(
         s.app.try_set_member_cap(&id, &stranger, &Some(0)),
         Err(Ok(Error::NotInFamily))
@@ -599,8 +665,7 @@ fn strangers_and_unknown_markets_are_refused() {
     // The home market is paid on Stellar, so there is no desk to send to.
     for market in [HARARE, symbol_short!("PARIS")] {
         assert_eq!(
-            s.app
-                .try_invest_abroad(&id, &market, &s.purchase(1, 5 * USD)),
+            s.app.try_invest_abroad(&id, &market, &s.usage(1, 10)),
             Err(Ok(Error::UnknownMarket))
         );
     }
@@ -632,9 +697,16 @@ fn a_split_must_cover_the_whole_cap_with_known_markets() {
 #[test]
 fn dollars_leave_in_steps_that_arrive_whole() {
     let s = setup();
-    let id = shared(&s);
-    // 10% of $1.2345678 is $0.12345678. CCTP carries 6 decimals of it.
-    assert_eq!(s.buy_abroad(id, 1, 12_345_678), Ok(1_234_560));
+    let priced = |price| {
+        let mut rule = generous(&s.env);
+        let mut minutes = rule.rates.get(SCREEN).unwrap();
+        minutes.price = price;
+        rule.rates.set(SCREEN, minutes);
+        rule.split = map![&s.env, (NEW_YORK, 10_000)];
+        s.plan(rule)
+    };
+    // $0.1234567 for a minute. CCTP carries 6 decimals of it.
+    assert_eq!(s.buy_abroad(priced(1_234_567), 1, 1), Ok(1_234_560));
     // Less than a millionth of a dollar can't travel.
-    assert_eq!(s.buy_abroad(id, 2, 99), Err(Error::TooFewShares));
+    assert_eq!(s.buy_abroad(priced(9), 2, 1), Err(Error::TooFewShares));
 }

@@ -13,7 +13,7 @@ import {
 import { COMPANIES, type Ticker } from "./companies";
 import { evidenceFingerprint, receiptFingerprint, seal, unseal } from "./fingerprint";
 import { type Investigation, investigate } from "./investigator";
-import { type Note, withShona } from "./messenger";
+import { type Note, thanks } from "./messenger";
 import { knownShop, type Memory, recall } from "./memory";
 import { type Payment, readMessage } from "./reader";
 
@@ -156,26 +156,18 @@ async function* invest(
       ticker,
       ...bought,
       url: explorerTx(hash),
-      note: await thanks(payment, ticker, bought),
+      note: thanks({
+        spent: `$${payment.dollars.toFixed(2)}`,
+        shop: payment.shop,
+        added: `$${bought.amount.toFixed(2)}`,
+        shares: bought.shares.toFixed(4),
+        company: COMPANIES[ticker].name,
+      }),
     };
   } catch (error) {
     if (!(error instanceof ContractRefusal)) throw error;
     yield stopped(error.code);
   }
-}
-
-function thanks(
-  payment: Payment,
-  ticker: Ticker,
-  { amount, shares }: { amount: number; shares: number },
-): Promise<Note> {
-  const { name } = COMPANIES[ticker];
-  const facts = [`$${payment.dollars.toFixed(2)}`, `$${amount.toFixed(2)}`, shares.toFixed(4), name];
-  return withShona(
-    `You spent ${facts[0]} at ${payment.shop}. Your family added ${facts[1]}, and you now own ` +
-      `${facts[2]} more of a share in ${name}, the company behind it.`,
-    facts,
-  );
 }
 
 const stopped = (code: string): Step => ({

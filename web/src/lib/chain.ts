@@ -119,15 +119,30 @@ export async function read<T>(method: string, args: Record<string, unknown> = {}
   }
 }
 
+type Written<T> = { value: T; hash: string };
+
+const queues = new Map<Role, Promise<unknown>>();
+
 /**
- * Signs and sends one call. Two requests signing with the same key at once can
- * pick the same sequence number, so that one failure is retried.
+ * Signs and sends one call. An account's transactions are numbered in order,
+ * and two sent at once take the same number, so each key sends one at a time.
  */
-export async function write<T>(
+export function write<T>(
   role: Role,
   method: string,
   args: Record<string, unknown>,
-): Promise<{ value: T; hash: string }> {
+): Promise<Written<T>> {
+  const turn = (queues.get(role) ?? Promise.resolve()).then(() => send<T>(role, method, args));
+  queues.set(role, turn.catch(() => {}));
+  return turn;
+}
+
+/** Retries a clash with another server using the same key. */
+async function send<T>(
+  role: Role,
+  method: string,
+  args: Record<string, unknown>,
+): Promise<Written<T>> {
   for (let attempt = 1; ; attempt++) {
     try {
       const tx = await assemble(method, args, keyFor(role));

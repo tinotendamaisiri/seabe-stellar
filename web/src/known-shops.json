@@ -1,1 +1,106 @@
-{}
+{
+  "CHICKEN INN": {
+    "shop": "Chicken Inn",
+    "chain": [
+      "Chicken Inn",
+      "Simbisa Brands Limited"
+    ],
+    "ticker": "SIM",
+    "verdict": "sure",
+    "reason": "Chicken Inn in Zimbabwe belongs to Simbisa Brands, a Harare company whose shares trade on the Victoria Falls Stock Exchange. News reports and company profiles from late 2026 say so; Simbisa was once part of Innscor but split off in 2015.",
+    "evidence": [
+      {
+        "url": "https://thezimbabwemail.com/business/zimbabwe-chicken-wars-kfc-simbisa-fast-food-expansion/",
+        "title": "Zimbabwe Chicken Wars Intensify as KFC and Simbisa Expand - The Zimbabwe Mail Zimbabwe Chicken Wars Intensify as KFC and Simbisa Expand",
+        "shows": "October 2026 news report naming Simbisa Brands, listed on the Victoria Falls Stock Exchange, as the owner of Chicken Inn and describing its Zimbabwean restaurant network."
+      },
+      {
+        "url": "https://africanfinancials.com/company/vx-sim/",
+        "title": "Simbisa Brands Limited (SIM.vx)",
+        "shows": "Company profile saying Simbisa Brands owns, operates and franchises fast food brands including Chicken Inn, is the largest fast-food operator in Zimbabwe, and published company reports as recently as November 2026."
+      },
+      {
+        "url": "https://www.financialafrik.com/en/listed-companies/simbisa-brands/",
+        "title": "Simbisa Brands (SIM.VX): share price and news",
+        "shows": "Says Chicken Inn belongs to Simbisa Brands, which trades as SIM.VX, and that it separated from Innscor Africa in 2015, with the two now listed independently."
+      },
+      {
+        "url": "https://ir.simbisabrands.com/simbisa-brands-cautionary-statement-of-delisting/",
+        "title": "Simbisa Brands",
+        "shows": "Simbisa's own investor page: it left the Zimbabwe Stock Exchange to move to the Victoria Falls Stock Exchange, where a share price was still shown for 23 October 2026."
+      }
+    ],
+    "searches": [
+      "Chicken Inn Zimbabwe owner Simbisa Brands 2026",
+      "Simbisa Brands Zimbabwe listing VFEX delisting 2026"
+    ]
+  },
+  "PIZZA INN": {
+    "shop": "Pizza Inn",
+    "chain": [
+      "Pizza Inn",
+      "Simbisa Brands Limited"
+    ],
+    "ticker": "SIM",
+    "verdict": "sure",
+    "reason": "Pizza Inn in Zimbabwe belongs to Simbisa Brands, the same company behind Chicken Inn. Recent news reports and company profiles say so, and Simbisa's own website shows its shares are listed on the Victoria Falls Stock Exchange.",
+    "evidence": [
+      {
+        "url": "https://www.financialafrik.com/en/listed-companies/simbisa-brands/",
+        "title": "Simbisa Brands (SIM.VX): share price and news",
+        "shows": "Says Pizza Inn, Chicken Inn and Creamy Inn in Zimbabwe belong to Simbisa Brands Limited, which is now listed separately from Innscor Africa."
+      },
+      {
+        "url": "https://techcabal.com/2026/11/11/pizza-inn-owner-kenya-deliver-business/",
+        "title": "Zimbabwe’s Pizza Inn owner buys out Kenya delivery arm",
+        "shows": "November 2026 news report calling Simbisa Brands the Zimbabwean owner of Pizza Inn, with 352 outlets across its brands in Zimbabwe."
+      },
+      {
+        "url": "https://www.billionaires.africa/2025/03/08/simbisa-led-by-zimbabwean-businessman-addington-chinake-reports-157-5-million-revenue/",
+        "title": "Simbisa, led by Zimbabwean businessman Addington Chinake, reports $157.5 million revenue",
+        "shows": "March 2025 report that Simbisa runs 332 stores in Zimbabwe, including 65 Pizza Inn outlets."
+      },
+      {
+        "url": "https://ir.simbisabrands.com/simbisa-brands-audited-abridged-financial-results-fye-30-june-2026/",
+        "title": "Simbisa Brands",
+        "shows": "Simbisa's own investor page, showing a Victoria Falls Stock Exchange listing and a share price dated 17 December 2026."
+      }
+    ],
+    "searches": [
+      "Simbisa Brands Pizza Inn Zimbabwe owner 2026",
+      "Simbisa Brands Victoria Falls Stock Exchange listing delisting 2026"
+    ]
+  },
+  "TV SALES AND HOME": {
+    "shop": "TV Sales & Home",
+    "chain": [
+      "TV Sales & Home",
+      "TV Sales & Home (Private) Limited",
+      "Axia Corporation Limited"
+    ],
+    "ticker": "AXIA",
+    "verdict": "sure",
+    "reason": "TV Sales & Home belongs mostly to Axia Corporation, which held about two-thirds of the company that runs the shops according to its 2025 annual report. News and company reports from late 2026 still name Axia as the owner.",
+    "evidence": [
+      {
+        "url": "https://axiacorpltd.com/wp-content/uploads/2025/11/2025-AXIA-Annual-Report-Final.pdf",
+        "title": "AXIA Corporation Limited",
+        "shows": "Axia's 2025 annual report lists a 66.67% shareholding in TV Sales & Home (Private) Limited and says Axia's shares trade on the Victoria Falls Stock Exchange."
+      },
+      {
+        "url": "https://fingaz.co.zw/2026/10/26/acquisitions-boost-axias-earnings-outlook/amp/",
+        "title": "Acquisitions boost Axia’s earnings outlook - The Financial Gazette",
+        "shows": "The Financial Gazette, October 2026, says the listed company Axia owns TV Sales & Home in Zimbabwe."
+      },
+      {
+        "url": "https://africanfinancials.com/axia-corporation-limited-trading-update-for-the-first-quarter-ended-30-september-2026/",
+        "title": "Axia Corporation Limited - Trading Update for the First Quarter ended 30 September 2026",
+        "shows": "Axia's trading update for the quarter ended 30 September 2026 still reports TV Sales & Home as one of its businesses."
+      }
+    ],
+    "searches": [
+      "TV Sales & Home Zimbabwe owner Axia Corporation 2026",
+      "Axia Corporation TV Sales & Home shareholding subsidiary VFEX annual report"
+    ]
+  }
+}

@@ -23,7 +23,14 @@ contract holds the money and enforces the rule, so the agent can't overspend eve
 3. **Ask when unsure.** The app asks "Which company is this?" and remembers the answer, for that
    family only.
 4. **Buy.** The agent calls the contract, which checks every limit itself.
-5. **Explain.** Mom gets a short note in Shona and English.
+5. **Tell Mom.** She gets a short note in Shona and English.
+
+## What is new here
+
+Agent wallets with spending limits exist. Seabe uses one for something else: turning a parent's
+everyday shopping into ownership, paid for by family abroad. The hard part is the agent's
+investigation, because payment messages show messy shop names, and the owner is often two companies
+away.
 
 ## Why Stellar
 

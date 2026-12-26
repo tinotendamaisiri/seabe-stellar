@@ -25,7 +25,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const rule = Rule.safeParse(await request.json().catch(() => null));
   if (!rule.success) return Response.json({ error: "Please check the rule." }, { status: 400 });
-  if (await tooMany("plan", 6, 30)) return slowDown();
+  if (await tooMany("plan", 10, 30)) return slowDown();
 
   const member = Keypair.random().publicKey();
   const { value: planId, hash } = await write<number>("sponsor", "create_plan", {

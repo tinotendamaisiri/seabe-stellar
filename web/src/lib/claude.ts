@@ -3,7 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getVercelOidcToken } from "@vercel/oidc";
 import type { z } from "zod";
 
-/** Quick, cheap work: reading a message, writing two sentences. */
+/** Quick, cheap work: reading a message. */
 export const FAST = "anthropic/claude-haiku-5.5";
 /** The hard part: working out who really owns a shop. */
 export const DEEP = "anthropic/claude-opus-5.6";

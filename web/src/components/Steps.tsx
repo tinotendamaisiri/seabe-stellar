@@ -90,7 +90,7 @@ function Detail({ step, busy, onAnswer }: Omit<Props, "steps"> & { step: Step })
           </a>
           <figure>
             <figcaption>The message Mom gets</figcaption>
-            {step.note.sn !== step.note.en && <p lang="sn">{step.note.sn}</p>}
+            <p lang="sn">{step.note.sn}</p>
             <p>{step.note.en}</p>
           </figure>
         </>
@@ -136,16 +136,26 @@ function Finding({ finding }: { finding: Investigation }) {
       )}
       <p>{finding.reason}</p>
       {finding.evidence.length > 0 && (
-        <ul className="evidence">
-          {finding.evidence.map((e) => (
-            <li key={e.url}>
-              <a href={/^https?:/.test(e.url) ? e.url : undefined} target="_blank" rel="noreferrer">
-                {e.title}
-              </a>
-              <span>{e.shows}</span>
-            </li>
-          ))}
-        </ul>
+        <details>
+          <summary>
+            {finding.evidence.length === 1 ? "The page" : `The ${finding.evidence.length} pages`} it
+            relied on
+          </summary>
+          <ul className="evidence">
+            {finding.evidence.map((e) => (
+              <li key={e.url}>
+                <a
+                  href={/^https?:/.test(e.url) ? e.url : undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {e.title}
+                </a>
+                <span>{e.shows}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

@@ -52,8 +52,9 @@ brings over only the missing amount, and the purchase then carries on.
 - The Stellar contract writes the order into the transfer. The desk fills only orders from that
   contract, so nobody can change one on the way.
 
-The desk is not on Arc's test network yet, and no transfer has been run there. Its tests pass on a
-local blockchain with stand-ins for Circle's contracts.
+Both ways have run on the test networks. A purchase starting from the wallet on Arc took about 40
+seconds. An order whose price moved was refused by the desk, and the dollars came back to the pot.
+Refunded dollars still count toward the month's limits.
 
 ## What is new here
 
@@ -85,9 +86,12 @@ off the chain: only a keyed fingerprint of each payment is stored.
 ## On the test network
 
 - Contract: [`CCFBGP6GB3HP2GW6H5HC5YOVUP73J7CJHYUGWXEX7ESH6VK7KVDSTKYZ`](https://stellar.expert/explorer/testnet/contract/CCFBGP6GB3HP2GW6H5HC5YOVUP73J7CJHYUGWXEX7ESH6VK7KVDSTKYZ)
+- Desk on Arc: [`0x02f86F8b2C1FbE6879096AF7FB0B7D2bd950A2d2`](https://explorer.testnet.arc.io/address/0x02f86F8b2C1FbE6879096AF7FB0B7D2bd950A2d2)
 - Test dollar: `CDQA6WCN4DXST2NNFGLGQ26GZOQ2MG4L2X3NPIXVCNXDSLRYN3GDIE5I`
 - [Contract deployed](https://stellar.expert/explorer/testnet/tx/d13344656b0b5cb3de366e9d0b3e6e1b1f18e8dfec0c186e6dd4375783911c13)
-- [A purchase](https://stellar.expert/explorer/testnet/tx/963a6afea9fa6faaf54da89e7ec45aafe4617dd132579c4113f2fe3a150aefde)
+- [A purchase in Harare](https://stellar.expert/explorer/testnet/tx/963a6afea9fa6faaf54da89e7ec45aafe4617dd132579c4113f2fe3a150aefde)
+- A Nike share across blockchains: [dollars leave Arc](https://explorer.testnet.arc.io/tx/0x5a654f67cd172fd342214503974a90a8f0ca576e51179abd3a4f73f0283c2fbd), [arrive on Stellar](https://stellar.expert/explorer/testnet/tx/47c83451605e119866df763dfe87cf8c271ece2c5b6ac2acc63093adf526743d), [leave with the order](https://stellar.expert/explorer/testnet/tx/fd8dfd3dd2f421ee7c8b3f88c6896a1a7f97e9a14f3231b8f54260842f6dd701), [and the desk fills it](https://explorer.testnet.arc.io/tx/0xb96b6741bb2b1aa714db1e85afb500c5710647cfc074932badbc469709d6eecd)
+- An order the desk refused: [it leaves Stellar](https://stellar.expert/explorer/testnet/tx/9e8983e2cbef78b0373225f3f75f703912745e3dd37be69d7d703e9aeaa1d4dc), [the desk sends the dollars back](https://explorer.testnet.arc.io/tx/0x90b7e93dcc9a7bc9a50b84ed8f8c8b4be706a718abe8b304200bffec8b5988da), [and they return to the pot](https://stellar.expert/explorer/testnet/tx/94a516fc4de62ff6a3a7ff30dc7cd24f29141fe990bc235a7437ef04c6b2f796)
 - [A sponsor taking the unspent money back](https://stellar.expert/explorer/testnet/tx/82dd1ada02a098146b1e3a49917a10891b8d1b1f5ef0544cc2e42d40b511cf91)
 
 ## Run it

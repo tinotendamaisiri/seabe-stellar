@@ -50,7 +50,7 @@ export function Sources({ person, canChoose, busy, onPerson, onUse }: Props) {
           kind="computer"
           name="Computer"
           action="Get the command"
-          make={(key) => `npx ${location.origin}/meter.tgz ${key}`}
+          make={(key) => `npx ${location.origin}/meter.tgz ${location.origin} ${key}`}
         >
           Seabe’s helper reads how many tokens the AI tools on your computer used, and pays the pot
           for each one as you go. On a Mac it also sees your time in apps, on the Mac and on your

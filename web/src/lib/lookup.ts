@@ -9,6 +9,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const goodFor = ({ verdict }: Investigation) => (verdict === "unsure" ? 1 : 30) * DAY;
 const isFresh = (found: Investigation) => Date.now() - Date.parse(found.checkedAt) < goodFor(found);
 
+/** Goes up when an answer holds something new, so that old answers are looked up again. */
+const VERSION = 2;
+
 /** What this server has read from the table, to save asking for it again. */
 const seen = new Map<string, Investigation>();
 
@@ -23,7 +26,7 @@ export async function lookUp(clues: Clues): Promise<Investigation> {
   if (hint) return investigate(clues);
 
   // The name is part of it, so that a made-up name can't take a real app's place.
-  const names = JSON.stringify([storeId, appKey(app), [...models].sort()]);
+  const names = JSON.stringify([VERSION, storeId, appKey(app), [...models].sort()]);
   const key = Buffer.from(hash(Buffer.from(names)));
   const id = key.toString("hex");
   const known = seen.get(id) ?? (await recall(key));

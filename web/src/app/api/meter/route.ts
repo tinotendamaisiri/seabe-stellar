@@ -47,14 +47,14 @@ export async function POST(request: Request) {
   }
   const [plan, companies] = await Promise.all([
     read<Plan>("get_plan", { id: planId }),
-    byCompany(tools),
+    byCompany(tools.map((tool, place) => ({ ...tool, place }))),
   ]);
   const rate = new Map(plan.rule.rates).get("TOKENS");
   const open = rate && !plan.paused && leftFor(plan, memberKey(salt, person).publicKey()) > 0n;
   const bought = await Promise.all(
     companies.map(async ({ items, finding }) => {
       const share = finding.share ?? (await familyChoice(computer, items[0].app, finding));
-      return share && share !== SKIP ? items.map((tool) => tool.app) : [];
+      return share && share !== SKIP ? items.map((tool) => tool.place) : [];
     }),
   );
   return Response.json({
@@ -64,8 +64,8 @@ export async function POST(request: Request) {
       collected: String(channel.collected),
     },
     rate: rate && { price: String(rate.price), per: rate.per, dailyMax: Number(rate.daily_max) },
-    /** The tools whose tokens lead to a share. The others cost nothing. */
-    pays: open ? bought.flat() : [],
+    /** The tools whose tokens lead to a share, by their place in the list, one group per company. */
+    pays: open ? bought.filter((group) => group.length > 0) : [],
   });
 }
 

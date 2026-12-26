@@ -1,0 +1,6 @@
+Token counts come from ccusage (MIT), https://github.com/ccusage/ccusage
+
+screen.mjs reads Apple's Screen Time records. How to read them was learned from
+two projects under the MIT licence:
+- screentime by nichtlegacy, https://github.com/nichtlegacy/screentime
+- ccl-segb by CCL Forensics, https://github.com/cclgroupltd/ccl-segb

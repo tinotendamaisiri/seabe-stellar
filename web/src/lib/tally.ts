@@ -31,10 +31,10 @@ export type Seen = Clues & {
 };
 
 /** Apps, sites or tools that lead to the same company. */
-export type Company<T extends Clues> = {
+export type Company<T> = {
   key: string;
   name: string;
-  items: T[];
+  items: (T & { role: Investigation["role"] })[];
   finding: Investigation;
 };
 
@@ -50,8 +50,9 @@ export async function byCompany<T extends Clues>(items: T[]) {
     const finding = findings[i];
     const key = finding.share?.id ?? choiceKey(item.app, finding);
     const company = found.get(key);
-    if (company) company.items.push(item);
-    else found.set(key, { key, name: finding.owner ?? item.app, items: [item], finding });
+    const known = { ...item, role: finding.role };
+    if (company) company.items.push(known);
+    else found.set(key, { key, name: finding.owner ?? item.app, items: [known], finding });
   }
   return [...found.values()];
 }
@@ -94,7 +95,10 @@ export async function* handleReport(
     if (got) yield { type: "collected", dollars: got.dollars, url: explorerTx(got.hash) };
   }
   const member = memberKey(salt, person).publicKey();
-  const companies = await byCompany(apps);
+  const companies = (await byCompany(apps))
+    // A browser's time belongs to the websites in it, which the add-on reports.
+    .map((company) => ({ ...company, items: company.items.filter(({ role, tokens }) => role === "app" || tokens) }))
+    .filter(({ items }) => items.length > 0);
   const minutes = [];
   const tokens = [];
   const day: Day = (await readNote<Day>(member, noteAbout(date, device))) ?? {};

@@ -2,7 +2,9 @@
   "name": "seabe-web",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -13,7 +15,8 @@
     "smoke": "tsx scripts/smoke.ts",
     "arc": "tsx scripts/arc-setup.ts",
     "apps": "tsx scripts/apps.ts",
-    "report": "tsx scripts/report.ts"
+    "report": "tsx scripts/report.ts",
+    "prebuild": "npm pack ./meter --pack-destination public --silent && mv public/seabe-meter-1.0.0.tgz public/meter.tgz"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

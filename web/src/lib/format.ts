@@ -6,4 +6,13 @@ export const money = (n: number) =>
     maximumFractionDigits: n > 0 && n < 0.1 ? 3 : 2,
   });
 
+/** An amount as the shop charged it, in its own currency. */
+export function price(amount: number, currency: string) {
+  try {
+    return amount.toLocaleString("en-US", { style: "currency", currency });
+  } catch {
+    return `${amount.toLocaleString("en-US")} ${currency}`;
+  }
+}
+
 export const shares = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });

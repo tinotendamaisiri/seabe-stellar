@@ -17,7 +17,11 @@ const lines = await Promise.all(
   }),
 );
 const sponsorOnArc = generatePrivateKey();
-lines.push(`SPONSOR_ARC_KEY=${sponsorOnArc}`, `AGENT_ARC_KEY=${generatePrivateKey()}`);
+lines.push(
+  `SPONSOR_ARC_KEY=${sponsorOnArc}`,
+  `AGENT_ARC_KEY=${generatePrivateKey()}`,
+  `BROKER_ARC_KEY=${generatePrivateKey()}`,
+);
 lines.push(`RECEIPT_KEY=${randomBytes(32).toString("hex")}`, "AI_GATEWAY_API_KEY=");
 writeFileSync(".env.local", `${lines.join("\n")}\n`, { mode: 0o600 });
 console.log("Wrote .env.local. Add your AI_GATEWAY_API_KEY to it.");

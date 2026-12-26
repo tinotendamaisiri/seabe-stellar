@@ -10,10 +10,9 @@
     "keys": "tsx scripts/keys.ts",
     "deploy:testnet": "tsx scripts/deploy.ts",
     "seed": "tsx scripts/seed.ts",
-    "learn": "tsx scripts/learn.ts",
     "smoke": "tsx scripts/smoke.ts",
     "arc": "tsx scripts/arc-setup.ts",
-    "eval": "tsx scripts/eval.ts"
+    "shops": "tsx scripts/shops.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

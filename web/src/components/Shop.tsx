@@ -2,12 +2,12 @@
 export function Shop() {
   const stripe = 56;
   return (
-    <svg viewBox="0 0 560 440" className="shop" role="img" aria-label="A shop with a striped awning. One stripe is orange and labelled Mom's share.">
+    <svg viewBox="0 0 560 440" className="shop" role="img" aria-label="A shop with a striped awning. One stripe is orange and labelled our share.">
       <rect x="0" y="392" width="560" height="48" fill="var(--ground)" />
       <rect x="40" y="96" width="480" height="300" fill="var(--wall)" />
       <rect x="430" y="96" width="90" height="300" fill="var(--wall-shade)" />
       <rect x="40" y="58" width="480" height="58" rx="6" fill="var(--ink)" />
-      <text x="280" y="98" textAnchor="middle" fill="var(--paper)" className="shop-sign">Chips & Chicken</text>
+      <text x="280" y="98" textAnchor="middle" fill="var(--paper)" className="shop-sign">The Corner Shop</text>
       <rect x="72" y="214" width="236" height="130" rx="4" fill="var(--glass)" />
       <path d="M72 344 180 214h64L136 344z" fill="var(--paper)" opacity=".35" />
       <rect x="72" y="318" width="236" height="26" fill="var(--wall-shade)" />
@@ -28,7 +28,7 @@ export function Shop() {
       ))}
       <path d="M392 208V262" stroke="var(--mine)" strokeWidth="3" />
       <rect x="318" y="256" width="150" height="38" rx="19" fill="var(--mine)" />
-      <text x="393" y="281" textAnchor="middle" fill="var(--on-mine)" className="shop-tag">Mom’s share</text>
+      <text x="393" y="281" textAnchor="middle" fill="var(--on-mine)" className="shop-tag">Our share</text>
     </svg>
   );
 }

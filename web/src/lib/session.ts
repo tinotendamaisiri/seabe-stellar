@@ -4,7 +4,7 @@ import type { Memory } from "./memory";
 
 /**
  * One visitor's demo family. Sealed, so it can't be pointed at another plan.
- * `salt` finds the family member's test key again; see `memberKey`.
+ * `salt` finds the family members' test keys again; see `memberKey`.
  */
 export type Session = { planId: number; salt: string; memory: Memory };
 

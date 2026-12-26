@@ -1,7 +1,7 @@
 /**
  * Puts a fresh Seabe on Stellar's test network: a test dollar, the contract,
- * and the broker's first report. Needs funded DEPLOYER_, ISSUER_, SPONSOR_,
- * BROKER_ and AGENT_SECRET in .env.local.
+ * and the address where the desk on Arc will be. Run `npm run arc` right after,
+ * to put the desk there. Needs the keys that `npm run keys` makes.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import {
@@ -18,6 +18,8 @@ import {
 } from "@stellar/stellar-sdk";
 
 process.loadEnvFile(".env.local");
+const { getContractAddress, pad, toBytes } = await import("viem");
+const { arcChain, arcWallet } = await import("../src/lib/bridge");
 
 const server = new rpc.Server("https://soroban-testnet.stellar.org");
 const key = (name: string) => Keypair.fromSecret(process.env[`${name}_SECRET`]!);
@@ -75,11 +77,26 @@ async function upload(name: string) {
 const inboxHash = await upload("inbox");
 const wasmHash = await upload("seabe");
 
+// The desk needs this contract's address and this contract needs the desk's. An
+// address on Arc follows from who deploys and their transaction count, so it is
+// known before the desk exists.
+const deskOwner = arcWallet("BROKER").account.address;
+const desk = getContractAddress({
+  from: deskOwner,
+  nonce: BigInt(await arcChain.getTransactionCount({ address: deskOwner })),
+});
+
 const deployTx = await contract.Client.deploy(
   {
     config: {
       agent: agent.publicKey(),
       broker: broker.publicKey(),
+      home: "HARARE",
+      desks: new Map([
+        ["WORLD", { domain: 26, address: Buffer.from(toBytes(pad(desk, { size: 32 }))) }],
+      ]),
+      // Circle's TokenMessengerMinter on Stellar's test network.
+      messenger: "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
       tokens: [token, usdc.contractId(Networks.TESTNET)],
       inbox_wasm: inboxHash,
       max_price_age: 60n * 24n * 60n * 60n,
@@ -103,6 +120,7 @@ writeFileSync(
     {
       network: "testnet",
       contractId,
+      desk,
       token,
       usdc: usdc.contractId(Networks.TESTNET),
       wasmHash: Buffer.from(wasmHash).toString("hex"),

@@ -19,6 +19,7 @@ const FORWARDER = pad("0xf0", { size: 32 });
 const MOM = `G${"M".repeat(55)}`;
 const DEPOSIT = `C${"D".repeat(55)}`;
 const NKE = stringToHex("NKE", { size: 32 });
+const RECEIPT = pad("0xabc", { size: 32 });
 const USD = 1_000_000n;
 const SHARE = 1_000_000n;
 
@@ -48,7 +49,11 @@ const call = async (account, functionName, args) => {
   return result;
 };
 const look = (address, abi, functionName, args = []) => chain.readContract({ address, abi, functionName, args });
-const holding = () => look(desk, Desk.abi, "holdingOf", [MOM, NKE]);
+const holding = async () => {
+  const [which, shares] = await look(desk, Desk.abi, "portfolio", [MOM]);
+  assert.deepEqual(which, shares.length ? [NKE] : []);
+  return shares[0] ?? 0n;
+};
 const cash = (who) => look(circle, Fake.abi, "balanceOf", [who]);
 
 /** A CCTP message as Circle would sign it, with the pot's order inside. */
@@ -57,7 +62,7 @@ function transfer({ amount = 2n * USD, minShares = 1n, sender = POT, domain = 27
   const four = (n) => toHex(n, { size: 4 });
   const header = [four(1), four(domain), four(26), word(nonce++), word("0x01"), word("0x02"), word(desk), four(2000), four(2000)];
   const body = [four(1), word("0x03"), word(desk), word(amount), word(sender), word(0n), word(0n), word(0n)];
-  const order = [stringToHex(MOM), NKE, toHex(minShares, { size: 16 }), word("0xabc"), stringToHex(DEPOSIT)];
+  const order = [stringToHex(MOM), NKE, toHex(minShares, { size: 16 }), RECEIPT, stringToHex(DEPOSIT)];
   return concat([...header, ...body, ...order]);
 }
 const SIGNED = stringToHex("signed");
@@ -88,6 +93,14 @@ test("an order from the pot becomes shares, whoever delivers it", async () => {
   assert.equal(await holding(), 30_769n);
   assert.equal(await cash(broker.address), 2n * USD);
   assert.equal(await cash(desk), 0n);
+  assert.deepEqual(await look(desk, Desk.abi, "outcomes", [RECEIPT]), [2n * USD, 30_769n]);
+});
+
+test("buying the same company again adds to it", async () => {
+  await settle(transfer());
+  await settle(transfer());
+  assert.equal(await holding(), 61_538n);
+  assert.deepEqual(await look(desk, Desk.abi, "companies"), [NKE]);
 });
 
 test("the same transfer can't be used twice", async () => {
@@ -110,6 +123,7 @@ async function assertSentBack(message, amount = 2n * USD) {
   assert.equal(await holding(), 0n);
   assert.equal(await cash(desk), 0n);
   assert.equal(await cash(broker.address), 0n);
+  assert.deepEqual(await look(desk, Desk.abi, "outcomes", [RECEIPT]), [amount, 0n]);
   assert.equal(await look(circle, Fake.abi, "returned"), amount);
   assert.equal(await look(circle, Fake.abi, "returnedTo"), FORWARDER);
   const hook = concat([toHex(0, { size: 28 }), toHex(56, { size: 4 }), stringToHex(DEPOSIT)]);

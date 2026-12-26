@@ -23,11 +23,11 @@ export function App() {
   return (
     <section className="hero">
       <div>
-        <h1>Mom pays the shop. You give her a piece of it.</h1>
+        <h1>Wherever your family shops, they own a piece of it.</h1>
         <p className="lead">
-          Set a rule from wherever you live. When Mom buys lunch in Harare, an AI agent finds out
-          which company owns the shop and buys her a small share of it. A Stellar contract holds
-          your money and keeps to your limits.
+          One pot for a family in different countries. When someone pays a shop, an AI agent finds
+          out who owns it, moves the money to the blockchain where that share is sold, and buys them
+          a small piece. A contract on Stellar holds the pot and keeps to your limits.
         </p>
         {failed && <p className="error">We can’t reach Stellar’s test network. Please reload the page.</p>}
         {family === null && <RuleForm onCreated={setFamily} />}

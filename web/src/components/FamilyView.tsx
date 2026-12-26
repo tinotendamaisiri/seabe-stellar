@@ -1,13 +1,14 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Step } from "@/lib/agent";
-import { COMPANIES, type Ticker } from "@/lib/companies";
 import type { Family } from "@/lib/family";
 import { money, shares } from "@/lib/format";
-import { SAMPLES } from "@/lib/samples";
-import { MomsLimit } from "./MomsLimit";
-import { Steps } from "./Steps";
+import { PEOPLE, type Person } from "@/lib/people";
+import { MARKETS } from "@/lib/shelf";
+import { MemberLimit } from "./MemberLimit";
+import { Purchase } from "./Purchase";
+import { type Answer, Steps } from "./Steps";
 
 type Props = { family: Family; onChange: (family: Family) => void; onRestart: () => void };
 
@@ -39,7 +40,7 @@ async function* readSteps(url: string, body: unknown): AsyncGenerator<Step> {
 }
 
 export function FamilyView({ family, onChange, onRestart }: Props) {
-  const [text, setText] = useState("");
+  const [person, setPerson] = useState<Person>("mom");
   const [steps, setSteps] = useState<Step[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -61,7 +62,7 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
       let transfer = "";
       for await (const step of readSteps(url, body)) {
         setSteps((all) => [...all, step]);
-        if (step.type === "sent") transfer = step.transfer;
+        if ("transfer" in step) transfer = step.transfer;
       }
       if (transfer) await waitFor(transfer);
       await refresh();
@@ -71,19 +72,26 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     setBusy(false);
   }
 
-  /** Checks on a transfer until it arrives, then follows what happens next. */
-  async function waitFor(transfer: string) {
+  /** Follows dollars until they land, and on to the next transfer if there is one. */
+  async function waitFor(first: string) {
+    let transfer = first;
     localStorage.setItem(TRANSFER, transfer);
-    const started = Date.now();
-    for (let arrived = false; !arrived; ) {
+    let started = Date.now();
+    while (transfer) {
       if (Date.now() - started > GIVE_UP_MS) {
         throw new Error("The dollars are taking a long time. Reload the page later to check again.");
       }
       await new Promise((r) => setTimeout(r, POLL_MS));
+      let next: string | undefined;
       for await (const step of readSteps("/api/arrive", { transfer })) {
-        arrived = true;
+        next = "transfer" in step ? step.transfer : (next ?? "");
         setSteps((all) => [...all, step]);
       }
+      if (next === undefined) continue; // still on its way
+      transfer = next;
+      started = Date.now();
+      localStorage.setItem(TRANSFER, transfer);
+      await refresh();
     }
     localStorage.removeItem(TRANSFER);
   }
@@ -102,12 +110,8 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     // Only on the first load; later transfers are followed where they start.
   }, []);
 
-  const send = (event: FormEvent) => {
-    event.preventDefault();
-    void follow("/api/message", { text }, []);
-  };
-  const answer = (pending: string, ticker: Ticker | null) =>
-    void follow("/api/answer", { pending, ticker }, steps.filter((s) => s.type !== "ask"));
+  const answer = (pending: string, answer: Answer) =>
+    void follow("/api/answer", { pending, answer }, steps.filter((s) => s.type !== "ask"));
 
   async function control(action: "pause" | "resume" | "withdraw") {
     setBusy(true);
@@ -125,51 +129,62 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
     setBusy(false);
   }
 
-  const total = family.holdings.reduce((sum, h) => sum + h.worth, 0);
-  const used = family.cap > 0 ? Math.min(100, (family.spent / family.cap) * 100) : 100;
+  const total = family.members.flatMap((m) => m.holdings).reduce((sum, h) => sum + h.worth, 0);
+  const member = family.members.find((m) => m.person === person)!;
 
   return (
     <div className="family">
       <section className="mom">
         <h1>
-          {total > 0 ? `Mom owns ${money(total)} of the places she shops` : "Mom doesn’t own a share yet"}
+          {total > 0
+            ? `Your family owns ${money(total)} of the places it shops`
+            : "Your family doesn’t own a share yet"}
         </h1>
-        {family.holdings.length === 0 ? (
-          <p className="quiet">Pick a message below to buy her first one.</p>
-        ) : (
-          <ul className="holdings">
-            {family.holdings.map((h) => (
-              <li key={h.ticker}>
-                <strong>{COMPANIES[h.ticker].name}</strong>
-                <span>{COMPANIES[h.ticker].does}</span>
-                <b>{shares(h.shares)} of a share</b>
-                <span>worth {money(h.worth)}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="people">
+          {family.members.map((m) => (
+            <div key={m.person}>
+              <h2>{PEOPLE[m.person]}</h2>
+              {m.holdings.length === 0 && <p className="quiet">No shares yet</p>}
+              <ul className="holdings">
+                {m.holdings.map((h) => (
+                  <li key={h.id}>
+                    <strong>{h.name}</strong>
+                    <b>{money(h.worth)}</b>
+                    <span>{shares(h.shares)} of a share</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        {!family.arcAnswers && (
+          <p className="error">We can’t reach Arc right now, so shares held there are missing here.</p>
         )}
-        <MomsLimit family={family} busy={busy} onChange={onChange} />
+        <MemberLimit key={member.person} {...{ family, member, busy, onChange }} />
       </section>
 
       <aside className="yours">
-        <h2>Your rule</h2>
+        <h2>The family pot</h2>
         <p>
-          Match {family.matchPercent}% of what Mom spends, up to {money(family.monthlyCap)} a month,
-          for purchases up to {money(family.maxPurchase)}.
+          It matches {family.matchPercent}% of what anyone spends, up to {money(family.monthlyCap)} a
+          month, for purchases up to {money(family.maxPurchase)}.
         </p>
-        <div className="meter" role="img" aria-label={`${money(family.spent)} of ${money(family.cap)} used this month`}>
-          <i style={{ width: `${used}%` }} />
-        </div>
+        {family.markets
+          .filter(({ cap }) => cap > 0)
+          .map(({ market, cap, spent }) => (
+            <div key={market} className="part">
+              <p>
+                <strong>{MARKETS[market].name}</strong> {money(spent)} of {money(cap)}
+              </p>
+              <div className="meter" aria-hidden="true">
+                <i style={{ width: `${Math.min(100, (spent / cap) * 100)}%` }} />
+              </div>
+            </div>
+          ))}
         <p>
-          {money(family.spent)} of {money(family.cap)} used this month.{" "}
-          {money(family.balance)} in the contract.
+          {money(family.balance)} is in the pot on Stellar.
+          {family.crossChain && " The rest stays in your own wallet on Arc until a purchase needs it."}
         </p>
-        {family.crossChain && (
-          <p>
-            Your dollars stay in your wallet on Arc. When Mom buys something, the agent brings over
-            only what that purchase needs.
-          </p>
-        )}
         {family.paused && <p className="error">Paused. The contract won’t spend anything.</p>}
         <div className="row">
           <button className="plain" disabled={busy} onClick={() => control(family.paused ? "resume" : "pause")}>
@@ -194,30 +209,12 @@ export function FamilyView({ family, onChange, onRestart }: Props) {
         )}
       </aside>
 
-      <section className="paste">
-        <h2>Mom just paid for something</h2>
-        <p>Pick a sample message, or write your own. The samples are made up.</p>
-        <div className="row">
-          {SAMPLES.map((s) => (
-            <button key={s.label} type="button" className="plain" disabled={busy} onClick={() => setText(s.text())}>
-              {s.label}
-            </button>
-          ))}
-        </div>
-        <form onSubmit={send}>
-          <label htmlFor="message">Payment message</label>
-          <textarea
-            id="message"
-            rows={5}
-            maxLength={1000}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="EcoCash: You have paid…"
-            required
-          />
-          <button disabled={busy || !text.trim()}>{busy ? "Working…" : "Give it to the agent"}</button>
-        </form>
-      </section>
+      <Purchase
+        busy={busy}
+        person={person}
+        onPerson={setPerson}
+        onSend={(body) => void follow("/api/message", body, [])}
+      />
 
       <section className="trail" ref={trail} aria-live="polite">
         <h2>What the agent did</h2>

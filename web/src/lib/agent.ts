@@ -1,11 +1,21 @@
 import deployment from "../deployment.json";
-import { agentAllowance, arcTx, depositAddress, receive, sendToPlan } from "./bridge";
 import {
-  capOf,
+  agentAllowance,
+  arcTx,
+  depositAddress,
+  deskListing,
+  receive,
+  reportToDesk,
+  sendToPlan,
+  settle,
+  toArc,
+} from "./bridge";
+import {
   ContractRefusal,
   explorerTx,
   fromShares,
   fromUsd,
+  leftFor,
   type Listing,
   type Plan,
   read,
@@ -13,58 +23,70 @@ import {
   usd,
   write,
 } from "./chain";
-import { COMPANIES, type Ticker } from "./companies";
-import { evidenceFingerprint, receiptFingerprint, seal, unseal } from "./fingerprint";
+import { evidenceFingerprint, memberKey, receiptFingerprint, seal, unseal } from "./fingerprint";
+import { price } from "./format";
 import { type Investigation, investigate } from "./investigator";
+import { shopKey } from "./memory";
 import { type Note, thanks } from "./messenger";
-import { knownShop, type Memory, recall } from "./memory";
+import { toDollars } from "./money";
+import type { Person } from "./people";
 import { type Payment, readMessage } from "./reader";
+import type { Session } from "./session";
+import { type Market, type Share, worldPrice } from "./shelf";
+
+/** Why the agent is asking the family. */
+export type Question = "unsure" | "franchise";
 
 /** Each thing the agent does, in order, as the app shows it. */
 export type Step =
   | { type: "reading" }
-  | { type: "read"; shop: string; dollars: number; triesToInstruct: boolean }
-  | { type: "remembered"; shop: string; ticker: Ticker | null; by: "family" | "everyone" }
+  | { type: "read"; person: Person; shop: string; paid: string; dollars: number | null; triesToInstruct: boolean }
+  | { type: "remembered"; shop: string }
   | { type: "investigating"; shop: string }
   | { type: "finding"; finding: Investigation }
-  | { type: "ask"; shop: string; guess: Ticker | null; pending: string }
-  | { type: "investing"; ticker: Ticker; dollars: number }
-  | { type: "invested"; ticker: Ticker; amount: number; shares: number; url: string; note: Note }
+  | { type: "ask"; why: Question; shop: string; choices: Share[]; pending: string }
+  | { type: "investing"; share: Share; dollars: number }
+  | { type: "invested"; share: Share; amount: number; shares: number; url: string; note: Note }
+  | { type: "ordered"; share: Share; dollars: number; url: string; transfer: string }
+  | { type: "returned"; share: Share; dollars: number; url: string; transfer: string }
   | { type: "sending"; dollars: number }
   | { type: "sent"; dollars: number; url: string; transfer: string }
   | { type: "arrived"; dollars: number; url: string }
-  | { type: "paused"; ticker: Ticker }
+  | { type: "paused"; share: Share }
   | { type: "stopped"; code: string; reason: string };
 
-type Pending = { planId: number; payment: Payment };
-/** Dollars on their way from Arc, and the purchase waiting for them, if any. */
-type Transfer = {
-  planId: number;
-  burn: string;
-  then?: { payment: Payment; ticker: Ticker; evidence: string };
-};
+type Purchase = { planId: number; salt: string; person: Person; payment: Payment };
+type Order = Purchase & { share: Share; evidence: string };
+type Pending = Purchase;
+/** Dollars between two blockchains, and what happens once they land. */
+type Transfer =
+  | { leg: "in"; planId: number; burn: string; then?: Order }
+  | { leg: "out"; planId: number; burn: string; order: Order };
 
 const REFUSALS: Record<string, string> = {
-  PlanPaused: "This plan is paused, so the contract won't spend anything.",
+  PlanPaused: "The pot is paused, so the contract won't spend anything.",
   ReceiptUsed: "This payment has already been counted. The contract accepts each one only once.",
   PurchaseTooLarge:
     "This purchase is bigger than the limit you set for a single purchase, so the contract refused it.",
-  CapReached:
-    "The monthly limit, yours or Mom's, has been reached, so the contract won't spend any more.",
-  NotEnoughFunds: "There isn't enough money left in the plan.",
-  NotListed: "The broker doesn't sell this company yet.",
+  NotEnoughFunds: "There isn't enough money left in the pot.",
+  NotListed: "The broker has no price for this company yet.",
   StalePrice: "The broker's price is too old to use safely.",
   NotBacked: "The broker doesn't hold enough shares to back this, so the contract refused.",
   NoAllowance:
-    "The plan needs more money, but the agent has reached the limit you gave it on the other blockchain.",
+    "The pot needs more money, but the agent has reached the limit you gave it on the other blockchain.",
   TooFewShares: "The amount is too small, or the price moved, so nothing was bought.",
+  CapReached:
+    "A monthly limit has been reached: the pot's, this market's part of it, or this person's own.",
+  TestDollarsOnly:
+    "This pot holds test money that can't leave Stellar, and this share is sold on another " +
+    "blockchain. Start a pot that pays from your wallet to buy it.",
 };
 
 /** Takes one pasted message as far as it can go. */
 export async function* handleMessage(
-  planId: number,
+  session: Session,
+  person: Person,
   text: string,
-  memory: Memory,
 ): AsyncGenerator<Step> {
   yield { type: "reading" };
   const result = await readMessage(text);
@@ -72,12 +94,23 @@ export async function* handleMessage(
     yield { type: "stopped", code: "NotAPayment", reason: result.reason };
     return;
   }
-  const { payment } = result;
+  yield* handlePayment(session, person, result.payment, result.triesToInstruct);
+}
+
+/** Takes one payment from a shop's name to a share, or to the reason why not. */
+export async function* handlePayment(
+  session: Session,
+  person: Person,
+  payment: Payment,
+  triesToInstruct = false,
+): AsyncGenerator<Step> {
   yield {
     type: "read",
+    person,
     shop: payment.shop,
-    dollars: payment.dollars,
-    triesToInstruct: result.triesToInstruct,
+    paid: price(payment.amount, payment.currency),
+    dollars: payment.currency === "USD" ? null : await toDollars(payment.amount, payment.currency),
+    triesToInstruct,
   };
 
   // Ask the contract first: no point investigating a payment it will refuse.
@@ -87,149 +120,214 @@ export async function* handleMessage(
     return;
   }
 
-  const familyAnswer = recall(memory, payment.shop);
-  if (familyAnswer !== undefined) {
-    yield { type: "remembered", shop: payment.shop, ticker: familyAnswer, by: "family" };
-    if (familyAnswer) {
-      yield* invest(planId, payment, familyAnswer, { source: "family" });
-    } else {
-      yield notOwned(payment.shop);
-    }
+  const purchase = { planId: session.planId, salt: session.salt, person, payment };
+  const answer = session.memory[shopKey(payment.shop, payment.place)];
+  if (answer !== undefined) {
+    yield { type: "remembered", shop: payment.shop };
+    if (answer) yield* invest(purchase, answer, { source: "family" });
+    else yield skipped(payment.shop);
     return;
   }
 
-  let finding = knownShop(payment.shop);
-  if (finding) {
-    yield { type: "remembered", shop: finding.shop, ticker: finding.ticker, by: "everyone" };
-  } else {
-    yield { type: "investigating", shop: payment.shop };
-    finding = await investigate(payment.shop);
-  }
+  yield { type: "investigating", shop: payment.shop };
+  const finding = await investigate(payment);
   yield { type: "finding", finding };
+  yield* decide(purchase, finding);
+}
 
-  if (finding.verdict === "sure" && finding.ticker) {
-    yield* invest(planId, payment, finding.ticker, finding.evidence);
-  } else if (finding.verdict === "not_listed") {
-    yield notOwned(finding.shop);
-  } else {
-    yield {
-      type: "ask",
-      shop: payment.shop,
-      guess: finding.ticker,
-      pending: seal({ planId, payment } satisfies Pending),
-    };
+/** Buys what was proven, asks where the choice is the family's, or says why not. */
+async function* decide(purchase: Purchase, finding: Investigation): AsyncGenerator<Step> {
+  const ask = (why: Question, choices: Share[]): Step => ({
+    type: "ask",
+    why,
+    shop: finding.shop,
+    choices,
+    pending: seal(purchase satisfies Pending),
+  });
+  if (finding.share) yield* invest(purchase, finding.share, finding.evidence);
+  else if (finding.verdict === "unsure") yield ask("unsure", finding.guesses);
+  else if (finding.brand) yield ask("franchise", [finding.brand]);
+  else yield { type: "stopped", code: "NotOnAnyBlockchain", reason: whyNot(finding) };
+}
+
+/** Why a shop we know the owner of leads to no share. */
+function whyNot({ verdict, owner, brandOwner, tradesIn }: Investigation): string {
+  const reasons: string[] = [];
+  if (verdict === "private") reasons.push(`Nobody can buy shares in ${owner ?? "the owner"}.`);
+  else {
+    const where = tradesIn ? `, though they trade here: ${tradesIn}` : "";
+    reasons.push(`${owner ?? "The owner"} has no shares on any blockchain we can reach${where}.`);
   }
+  if (brandOwner) {
+    reasons.push(`The brand belongs to ${brandOwner}, whose shares we can't reach either.`);
+  }
+  return [...reasons, "The money stays in the pot."].join(" ");
 }
 
 export const openPending = (sealed: string) => unseal<Pending>(sealed);
 
-/** Carries on after the family has said which company a shop belongs to. */
-export async function* handleAnswer(
-  { planId, payment }: Pending,
-  ticker: Ticker | null,
-): AsyncGenerator<Step> {
-  if (ticker) yield* invest(planId, payment, ticker, { source: "family" });
-  else yield notOwned(payment.shop);
+/** Carries on after the family picked one of the shares, or chose to skip. */
+export async function* handleChoice(purchase: Pending, share: Share | null): AsyncGenerator<Step> {
+  if (share) yield* invest(purchase, share, { source: "family" });
+  else yield skipped(purchase.payment.shop);
 }
 
-async function* invest(
-  planId: number,
-  payment: Payment,
-  ticker: Ticker,
-  evidence: unknown,
-): AsyncGenerator<Step> {
-  yield* buy(planId, payment, ticker, evidenceFingerprint(evidence));
+/** Looks again with what the family said, such as the company's name. */
+export async function* handleHint(purchase: Pending, hint: string): AsyncGenerator<Step> {
+  yield { type: "investigating", shop: purchase.payment.shop };
+  const finding = await investigate({ ...purchase.payment, hint });
+  yield { type: "finding", finding };
+  yield* decide(purchase, finding);
 }
 
-async function* buy(
-  planId: number,
-  payment: Payment,
-  ticker: Ticker,
-  evidence: Buffer,
-): AsyncGenerator<Step> {
+async function* invest(purchase: Purchase, share: Share, proof: unknown): AsyncGenerator<Step> {
+  yield* buy({ ...purchase, share, evidence: evidenceFingerprint(proof).toString("hex") });
+}
+
+async function* buy(order: Order): AsyncGenerator<Step> {
+  const { planId, payment, share } = order;
+  const dollars = await toDollars(payment.amount, payment.currency);
+  if (dollars === null) {
+    const reason = `We have no exchange rate for ${payment.currency}, so nothing was bought.`;
+    yield { type: "stopped", code: "NoRate", reason };
+    return;
+  }
   try {
-    const [plan, listing] = await Promise.all([
-      read<Plan>("get_plan", { id: planId }),
-      read<Listing>("get_listing", { ticker }),
-    ]);
-    if (listing.issued > listing.held) {
-      // The broker holds fewer shares than families were promised.
-      await write("agent", "agent_pause", { id: planId });
-      yield { type: "paused", ticker };
+    const plan = await read<Plan>("get_plan", { id: planId });
+    const crossChain = plan.token === deployment.usdc;
+    if (share.market === "WORLD" && !crossChain) {
+      yield stopped("TestDollarsOnly");
       return;
     }
-    const purchase = usd(payment.dollars);
-    const left = capOf(plan) - plan.spent;
-    const match = (purchase * BigInt(plan.rule.match_bps)) / 10_000n;
+    const paid = usd(dollars);
+    const left = leftFor(plan, memberOf(order), share.market);
+    const match = (paid * BigInt(plan.rule.match_bps)) / 10_000n;
     const amount = match < left ? match : left;
-    const allowed = !plan.paused && purchase <= plan.rule.max_purchase && amount > 0n;
-    if (allowed && amount > plan.balance && plan.token === deployment.usdc) {
+    const allowed = !plan.paused && paid <= plan.rule.max_purchase && amount > 0n;
+    if (allowed && amount > plan.balance && crossChain) {
       // Bring over only what this purchase is short of, rounded up to a cent.
-      const short = Math.ceil(fromUsd(amount - plan.balance) * 100) / 100;
-      const then = { payment, ticker, evidence: evidence.toString("hex") };
-      yield* fund(planId, short, then);
+      yield* fund(planId, Math.ceil(fromUsd(amount - plan.balance) * 100) / 100, order);
       return;
     }
-    yield { type: "investing", ticker, dollars: fromUsd(amount) };
-
-    const expected = (amount * BigInt(SHARE_UNIT)) / listing.price;
-    const { value, hash } = await write<{ amount: bigint; shares: bigint }>("agent", "invest", {
-      id: planId,
-      receipt: receiptFingerprint(payment.reference),
-      purchase,
-      ticker,
-      evidence,
-      // Accept the price moving by 2% at most between looking and buying.
-      min_shares: (expected * 98n) / 100n || 1n,
-    });
-    const bought = { amount: fromUsd(value.amount), shares: fromShares(value.shares) };
-    yield {
-      type: "invested",
-      ticker,
-      ...bought,
-      url: explorerTx(hash),
-      note: thanks({
-        spent: `$${payment.dollars.toFixed(2)}`,
-        shop: payment.shop,
-        added: `$${bought.amount.toFixed(2)}`,
-        shares: bought.shares.toFixed(4),
-        company: COMPANIES[ticker].name,
-      }),
-    };
+    yield { type: "investing", share, dollars: fromUsd(amount > 0n ? amount : 0n) };
+    yield* share.market === "HARARE" ? buyInHarare(order, paid, amount) : buyAbroad(order, paid, amount);
   } catch (error) {
     if (!(error instanceof ContractRefusal)) throw error;
     yield stopped(error.code);
   }
 }
 
-/** Sends dollars from the sponsor's wallet on Arc to the plan on Stellar. */
-export async function* fund(
-  planId: number,
-  dollars: number,
-  then?: Transfer["then"],
-): AsyncGenerator<Step> {
+async function* buyInHarare(order: Order, paid: bigint, amount: bigint): AsyncGenerator<Step> {
+  const { planId, share } = order;
+  const listing = await read<Listing>("get_listing", { ticker: share.id });
+  if (listing.issued > listing.held) {
+    // The broker holds fewer shares than families were promised.
+    await write("agent", "agent_pause", { id: planId });
+    yield { type: "paused", share };
+    return;
+  }
+  const expected = (amount * BigInt(SHARE_UNIT)) / listing.price;
+  const { value, hash } = await write<{ amount: bigint; shares: bigint }>("agent", "invest", {
+    id: planId,
+    purchase: orderFor(order, paid, expected),
+  });
+  yield invested(order, fromUsd(value.amount), fromShares(value.shares), explorerTx(hash));
+}
+
+/** The pot sends the dollars and the order to Arc in one transaction. */
+async function* buyAbroad(order: Order, paid: bigint, amount: bigint): AsyncGenerator<Step> {
+  const { planId, share } = order;
+  const live = await worldPrice(share.id);
+  if (live === null) {
+    const reason =
+      `${share.name} exists on a blockchain, but it has no price right now, probably because the ` +
+      `${share.exchange} is closed. The money stays in the pot.`;
+    yield { type: "stopped", code: "NoPrice", reason };
+    return;
+  }
+  // Our test broker quotes the live price and holds shares for this order.
+  const quote = toArc(live);
+  const wanted = (amount * BigInt(SHARE_UNIT)) / (quote * 10n);
+  const listing = await deskListing(share.id);
+  const enough = listing.issued + wanted + BigInt(SHARE_UNIT);
+  await reportToDesk(share.id, quote, listing.held > enough ? listing.held : enough);
+
+  const { value, hash } = await write<bigint>("agent", "invest_abroad", {
+    id: planId,
+    market: share.market satisfies Market,
+    purchase: orderFor(order, paid, wanted),
+  });
+  yield {
+    type: "ordered",
+    share,
+    dollars: fromUsd(value),
+    url: explorerTx(hash),
+    transfer: seal({ leg: "out", planId, burn: hash, order } satisfies Transfer),
+  };
+}
+
+const memberOf = ({ salt, person }: Purchase) => memberKey(salt, person).publicKey();
+
+const orderFor = (order: Order, paid: bigint, expected: bigint) => ({
+  member: memberOf(order),
+  receipt: receiptFingerprint(order.payment.reference),
+  paid,
+  ticker: order.share.id,
+  evidence: Buffer.from(order.evidence, "hex"),
+  // Accept the price moving by 2% at most between looking and buying.
+  min_shares: (expected * 98n) / 100n || 1n,
+});
+
+function invested(order: Order, amount: number, shares: number, url: string): Step {
+  const { payment, share, person } = order;
+  const note = thanks({
+    spent: price(payment.amount, payment.currency),
+    shop: payment.shop,
+    added: `$${amount.toFixed(2)}`,
+    shares: shares.toFixed(4),
+    company: share.name,
+    shona: person === "mom",
+  });
+  return { type: "invested", share, amount, shares, url, note };
+}
+
+/** Sends dollars from the sponsor's wallet on Arc to the pot on Stellar. */
+export async function* fund(planId: number, dollars: number, then?: Order): AsyncGenerator<Step> {
   if (dollars > (await agentAllowance())) {
     yield stopped("NoAllowance");
     return;
   }
   yield { type: "sending", dollars };
   const burn = await sendToPlan(dollars, await depositAddress(planId));
-  yield {
-    type: "sent",
-    dollars,
-    url: arcTx(burn),
-    transfer: seal({ planId, burn, then } satisfies Transfer),
-  };
+  const transfer = seal({ leg: "in", planId, burn, then } satisfies Transfer);
+  yield { type: "sent", dollars, url: arcTx(burn), transfer };
 }
 
 export const openTransfer = (sealed: string) => unseal<Transfer>(sealed);
 
 /** Checks on a transfer once. Yields nothing while it is still on its way. */
-export async function* arrive({ planId, burn, then }: Transfer): AsyncGenerator<Step> {
-  const got = await receive(planId, burn);
+export async function* arrive(transfer: Transfer): AsyncGenerator<Step> {
+  const { planId, burn } = transfer;
+  if (transfer.leg === "in") {
+    const got = await receive(planId, burn);
+    if (!got) return;
+    yield { type: "arrived", dollars: got.dollars, url: explorerTx(got.hash) };
+    if (transfer.then) yield* buy(transfer.then);
+    return;
+  }
+  const { order } = transfer;
+  const got = await settle(burn, receiptFingerprint(order.payment.reference));
   if (!got) return;
-  yield { type: "arrived", dollars: got.dollars, url: explorerTx(got.hash) };
-  if (then) yield* buy(planId, then.payment, then.ticker, Buffer.from(then.evidence, "hex"));
+  const url = got.hash ? arcTx(got.hash) : explorerTx(burn);
+  if (got.shares > 0n) {
+    yield invested(order, got.dollars, fromShares(got.shares), url);
+  } else if (got.hash) {
+    const back = seal({ leg: "in", planId, burn: got.hash } satisfies Transfer);
+    yield { type: "returned", share: order.share, dollars: got.dollars, url, transfer: back };
+  } else {
+    const reason = "The broker couldn't fill this order and sent the dollars back to the pot.";
+    yield { type: "stopped", code: "Returned", reason };
+  }
 }
 
 const stopped = (code: string): Step => ({
@@ -238,8 +336,8 @@ const stopped = (code: string): Step => ({
   reason: REFUSALS[code] ?? "The contract refused this purchase.",
 });
 
-const notOwned = (shop: string): Step => ({
+const skipped = (shop: string): Step => ({
   type: "stopped",
-  code: "NotOnBrokerList",
-  reason: `No company our broker sells owns ${shop}, so nothing was spent.`,
+  code: "Skipped",
+  reason: `You chose not to invest for ${shop}. The money stays in the pot.`,
 });

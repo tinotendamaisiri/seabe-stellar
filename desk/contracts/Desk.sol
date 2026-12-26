@@ -56,6 +56,12 @@ contract Desk {
         uint256 updatedAt;
     }
 
+    /// How one order ended. No shares means the dollars went back.
+    struct Outcome {
+        uint256 amount;
+        uint256 shares;
+    }
+
     IERC20 public immutable token;
     ITransmitter public immutable transmitter;
     IMessenger public immutable messenger;
@@ -66,7 +72,12 @@ contract Desk {
     bytes32 public immutable forwarder;
 
     mapping(bytes32 ticker => Listing) public listings;
+    bytes32[] private tickers;
     mapping(bytes32 member => mapping(bytes32 ticker => uint256)) private holdings;
+    mapping(bytes32 member => bytes32[]) private owned;
+
+    /// What happened to each payment, by its receipt.
+    mapping(bytes32 receipt => Outcome) public outcomes;
 
     event HoldingsReported(bytes32 indexed ticker, uint256 price, uint256 held, uint256 issued);
     event Bought(bytes32 indexed receipt, bytes32 indexed ticker, string member, uint256 amount, uint256 shares);
@@ -98,6 +109,7 @@ contract Desk {
         if (msg.sender != broker) revert NotTheBroker();
         if (price == 0) revert InvalidAmount();
         Listing storage listing = listings[ticker];
+        if (listing.price == 0) tickers.push(ticker);
         listing.price = price;
         listing.held = held;
         listing.updatedAt = block.timestamp;
@@ -123,20 +135,31 @@ contract Desk {
         bytes32 receipt = bytes32(order[104:136]);
 
         shares = _quote(ticker, amount);
-        if (shares == 0 || shares < minShares) {
+        if (shares < minShares) shares = 0;
+        outcomes[receipt] = Outcome(amount, shares);
+        if (shares == 0) {
             _sendBack(amount, order[136:]);
             emit SentBack(receipt, ticker, amount);
             return 0;
         }
-        listings[ticker].issued += shares;
-        holdings[keccak256(member)][ticker] += shares;
+        _credit(keccak256(member), ticker, shares);
         require(token.transfer(broker, amount));
         emit Bought(receipt, ticker, string(member), amount, shares);
     }
 
-    /// Millionths of a share of `ticker` that a Stellar address owns.
-    function holdingOf(string calldata member, bytes32 ticker) external view returns (uint256) {
-        return holdings[keccak256(bytes(member))][ticker];
+    /// Every company a Stellar address owns shares in, and how many millionths.
+    function portfolio(string calldata member) external view returns (bytes32[] memory which, uint256[] memory shares) {
+        bytes32 owner = keccak256(bytes(member));
+        which = owned[owner];
+        shares = new uint256[](which.length);
+        for (uint256 i; i < which.length; i++) {
+            shares[i] = holdings[owner][which[i]];
+        }
+    }
+
+    /// Every company the broker has reported on.
+    function companies() external view returns (bytes32[] memory) {
+        return tickers;
     }
 
     /// Whether the broker still holds every share promised to families.
@@ -150,6 +173,12 @@ contract Desk {
         if (listing.price == 0 || block.timestamp - listing.updatedAt > MAX_PRICE_AGE) return 0;
         shares = (amount * SHARE_UNIT) / listing.price;
         if (listing.issued + shares > listing.held) return 0;
+    }
+
+    function _credit(bytes32 owner, bytes32 ticker, uint256 shares) private {
+        listings[ticker].issued += shares;
+        if (holdings[owner][ticker] == 0) owned[owner].push(ticker);
+        holdings[owner][ticker] += shares;
     }
 
     function _sendBack(uint256 amount, bytes calldata depositAddress) private {

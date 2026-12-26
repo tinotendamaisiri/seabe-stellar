@@ -8,6 +8,7 @@ import {
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
+import type { Market } from "./shelf";
 
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const NETWORK = Networks.TESTNET;
@@ -22,23 +23,53 @@ export const fromShares = (units: bigint) => Number(units) / SHARE_UNIT;
 
 export const server = new rpc.Server(RPC_URL);
 
-export type Rule = { match_bps: number; period_cap: bigint; max_purchase: bigint };
+/** Contract maps arrive as lists of pairs. */
+type Pairs<K, V> = [K, V][];
+export type Rule = {
+  match_bps: number;
+  period_cap: bigint;
+  max_purchase: bigint;
+  split: Pairs<Market, number>;
+};
 export type Plan = {
   sponsor: string;
-  member: string;
+  members: string[];
   token: string;
   rule: Rule;
-  /** A lower monthly cap the family member chose, if any. */
-  member_cap?: bigint | null;
+  /** Lower monthly caps that members chose for themselves. */
+  member_caps: Pairs<string, bigint>;
   balance: bigint;
   started_at: bigint;
   period: bigint;
   spent: bigint;
+  spent_by_market: Pairs<Market, bigint>;
+  spent_by_member: Pairs<string, bigint>;
   paused: boolean;
 };
-/** Most that can be invested in one period: the lower of the two caps. */
-export const capOf = ({ rule, member_cap }: Plan) =>
-  typeof member_cap === "bigint" && member_cap < rule.period_cap ? member_cap : rule.period_cap;
+const find = <K, V>(pairs: Pairs<K, V>, key: K, otherwise: V) =>
+  new Map(pairs).get(key) ?? otherwise;
+
+/** One market's part of the monthly cap, and what is used of it. */
+export const marketPart = ({ rule, spent_by_market }: Plan, market: Market) => ({
+  cap: (rule.period_cap * BigInt(find(rule.split, market, 0))) / 10_000n,
+  spent: find(spent_by_market, market, 0n),
+});
+
+export const memberPart = ({ member_caps, spent_by_member }: Plan, member: string) => ({
+  cap: new Map(member_caps).get(member) ?? null,
+  spent: find(spent_by_member, member, 0n),
+});
+
+/** What a member can still use in a market this month, as in `Plan::left`. */
+export function leftFor(plan: Plan, member: string, market: Market): bigint {
+  const part = marketPart(plan, market);
+  const own = memberPart(plan, member);
+  return [
+    plan.rule.period_cap - plan.spent,
+    part.cap - part.spent,
+    (own.cap ?? plan.rule.period_cap) - own.spent,
+  ].reduce((a, b) => (a < b ? a : b));
+}
 
 export type Listing = { price: bigint; held: bigint; issued: bigint; updated_at: bigint };
 
@@ -58,6 +89,8 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   12: "TooFewShares",
   13: "TokenNotAccepted",
   14: "NothingToCollect",
+  15: "NotInFamily",
+  16: "UnknownMarket",
 };
 
 /** The contract said no. `code` is one of the names above. */

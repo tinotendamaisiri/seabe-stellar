@@ -21,7 +21,7 @@ export default function Home() {
             </p>
           </div>
           <div className="chips">
-            <a className="chip dark" href="#try">Create your account</a>
+            <a className="chip dark" href="#try">Get started</a>
             <LogIn className="chip" />
           </div>
         </div>

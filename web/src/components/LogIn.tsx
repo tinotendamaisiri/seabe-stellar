@@ -1,25 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import type { MouseEvent } from "react";
-import { accountsHere } from "@/lib/device";
+import { useMine } from "./useMine";
 
-/** Straight into the account on this device. With none, or several, it leads to the form. */
+/** The way to someone's own page, whether they are logged in or not. */
 export function LogIn({ className, onClick }: { className?: string; onClick?: () => void }) {
-  const router = useRouter();
-
-  function open(event: MouseEvent) {
-    onClick?.();
-    const [mine, ...others] = accountsHere();
-    if (!mine || others.length > 0) return;
-    event.preventDefault();
-    router.push(`/w/${mine.address}`);
-  }
-
+  const mine = useMine();
   return (
-    <Link href="/#try" className={className} onClick={open}>
-      Log in
+    <Link href={mine ? `/w/${mine}` : "/login"} className={className} onClick={onClick}>
+      {mine ? "My account" : "Log in"}
     </Link>
   );
 }

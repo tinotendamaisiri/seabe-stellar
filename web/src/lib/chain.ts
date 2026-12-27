@@ -136,7 +136,7 @@ async function accountOf(courier: Keypair) {
   }
 }
 
-/** Tries again when another server happened to pick the same courier. */
+/** Tries again when another call got in the way. */
 export async function retrying<T>(run: () => Promise<T>): Promise<T> {
   for (let tries = 1; ; tries++) {
     try {
@@ -166,7 +166,12 @@ export const send = (role: Role, operations: Approved[], isContractCall = false)
       throw new Error(`${sent.status} ${sent.errorResult?.result.type ?? ""} ${sent.hash}`);
     }
     const done = await server.pollTransaction(sent.hash, { attempts: 30 });
-    if (done.status !== "SUCCESS") throw new Error(`Transaction ${sent.hash} ended as ${done.status}`);
+    if (done.status !== "SUCCESS") {
+      // It was worked out before someone else's call landed, such as another sign-up. A failed
+      // one changes nothing, so it is worked out again. A real refusal shows up while doing that.
+      const again = isContractCall && done.status === "FAILED" ? "TRY_AGAIN: " : "";
+      throw new Error(`${again}Transaction ${sent.hash} ended as ${done.status}`);
+    }
     return { hash: sent.hash, value: done.returnValue };
   });
 

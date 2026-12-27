@@ -60,6 +60,8 @@ body:has(.night) .nav { position: absolute; }
 .proof-link span { width: 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle, var(--ink) 0 4px, transparent 5px), var(--ink) radial-gradient(circle, transparent 0 8px, var(--white) 8.5px 10.5px, transparent 11px); }
 .sheet { position: absolute; top: 58px; left: 0; width: min(100%, 380px); display: grid; gap: 2px; padding: 26px 30px; border-radius: 30px; background: var(--ink); color: var(--white); font: 500 26px/1.2 var(--display); }
 .sheet a { padding: 9px 0; }
+.sheet button { justify-self: start; min-height: 0; margin-top: 8px; padding: 9px 0; border: 0; border-radius: 0; background: none; font: 16px/1.4 "Inter Variable", sans-serif; }
+.sheet button:hover:enabled { background: none; text-decoration: underline; }
 .sheet p { font: 14px/1.5 "Inter Variable", sans-serif; opacity: 0.7; margin-top: 12px; }
 
 button, .button, .chip {
@@ -113,7 +115,7 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .hero h1 { max-width: 14em; text-align: center; }
 .hero .say { text-wrap: balance; }
 .line { display: block; }
-.bottom { width: 100%; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 22px 40px; position: relative; z-index: 2; }
+.bottom { width: 100%; display: grid; justify-items: center; text-align: center; gap: 22px; position: relative; z-index: 2; }
 .bottom small { display: block; margin-bottom: 6px; }
 .say { font-size: clamp(18px, 1.7vw, 23px); line-height: 1.32; max-width: 22em; letter-spacing: -0.01em; }
 .how { position: relative; z-index: 2; min-height: 100svh; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; gap: 24px 12vw; padding-top: 118px; padding-bottom: 34px; }
@@ -129,7 +131,8 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .start textarea { font-size: 18px; border-radius: 24px; padding: 16px 22px; }
 .start .chip { font-weight: 400; font-size: 14px; min-height: 40px; padding: 8px 18px; text-align: left; }
 .start > div { padding-inline: clamp(8px, 4vw, 52px); display: grid; gap: 10px; }
-.start form > .row { align-items: center; }
+.start form > .center { justify-self: center; justify-content: center; text-align: center; }
+.start .login { justify-items: center; text-align: center; }
 .limits { width: 100%; }
 .limits > div { display: grid; gap: 20px; padding-top: 8px; }
 .tag { display: inline-block; margin-left: 8px; padding: 1px 9px; border: 1px solid currentColor; border-radius: 999px; font: 500 12px/1.5 "Inter Variable", sans-serif; letter-spacing: 0; vertical-align: middle; }

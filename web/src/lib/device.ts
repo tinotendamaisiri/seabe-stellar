@@ -2,6 +2,7 @@
 
 import { Keypair } from "@stellar/stellar-sdk";
 import { approve } from "./approve";
+import { ACCOUNTS, MINE } from "./mine";
 import type { Action, ToSign } from "./types";
 
 /**
@@ -10,7 +11,6 @@ import type { Action, ToSign } from "./types";
  */
 const STORE = "seabe-keys";
 const STREETS = "seabe-streets";
-const ACCOUNTS = "seabe-accounts";
 
 function load<T>(name: string, empty: T): T {
   try {
@@ -39,11 +39,28 @@ export function rememberStreet(street: KnownStreet) {
 /** The tipping accounts that were opened on this device for the person who holds it. */
 export type OwnAccount = { address: string; name: string };
 export const accountsHere = (): OwnAccount[] => load<OwnAccount[]>(ACCOUNTS, []);
-export const rememberAccount = (account: OwnAccount) =>
-  localStorage.setItem(
-    ACCOUNTS,
-    JSON.stringify([account, ...accountsHere().filter((a) => a.address !== account.address)]),
-  );
+export function rememberAccount(account: OwnAccount) {
+  const others = accountsHere().filter((a) => a.address !== account.address);
+  localStorage.setItem(ACCOUNTS, JSON.stringify([account, ...others]));
+  setMine(account.address);
+}
+
+export const loggedIn = (): string => localStorage.getItem(MINE) ?? accountsHere()[0]?.address ?? "";
+function setMine(address: string) {
+  localStorage.setItem(MINE, address);
+  dispatchEvent(new Event(MINE));
+}
+/** The key stays, because on some devices it is the only copy. */
+export const logOut = () => setMine("");
+/** Calls back when someone logs in or out, here or in another tab. */
+export function onLogIn(changed: () => void) {
+  addEventListener(MINE, changed);
+  addEventListener("storage", changed);
+  return () => {
+    removeEventListener(MINE, changed);
+    removeEventListener("storage", changed);
+  };
+}
 
 function keyOf(address: string): Keypair {
   const secret = secrets()[address];

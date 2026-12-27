@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useState } from "react";
-import { accountsHere, act, newKeys, type OwnAccount, rememberAccount } from "@/lib/device";
+import { type FormEvent, useRef } from "react";
+import { act, keep, newKeys, rememberAccount } from "@/lib/device";
+import { makePasskey } from "@/lib/passkey";
 import type { Reach } from "@/lib/types";
+import { LogIn } from "./LogIn";
 import { LimitFields, ReachField } from "./PersonFields";
 import { useTask } from "./useTask";
 
@@ -22,15 +23,23 @@ const wishes = (goals: string, companies: string, likes: string) =>
 export function CreateAccount() {
   const router = useRouter();
   const { busy, error, run } = useTask();
-  const [mine, setMine] = useState<OwnAccount[]>([]);
-  useEffect(() => setMine(accountsHere()), []);
+  // A second try, after a failure, opens the account under the same key.
+  const own = useRef<string>(undefined);
+
+  /** From a passkey, so that they can log in anywhere. Otherwise the key lives on this device only. */
+  async function makeKey(name: string): Promise<string> {
+    const key = await makePasskey(name);
+    if (!key) return newKeys(1)[0];
+    keep([key]);
+    return key.publicKey();
+  }
 
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name)).trim();
     run("Opening your account on Stellar…", async () => {
-      const [address] = newKeys(1);
+      const address = (own.current ??= await makeKey(text("name")));
       const person = {
         address,
         name: text("name"),
@@ -55,11 +64,6 @@ export function CreateAccount() {
         <h2>
           Create your <span className="soft">tipping account</span>
         </h2>
-        {mine.map(({ address, name }) => (
-          <Link key={address} className="button plain" href={`/w/${address}`}>
-            Open {name}’s account
-          </Link>
-        ))}
         <div className="pair">
           <label>
             Your name
@@ -105,7 +109,11 @@ export function CreateAccount() {
             <ReachField value="world" />
           </div>
         </details>
-        <button disabled={busy !== null}>Create my account</button>
+        <div className="row center">
+          <button disabled={busy !== null}>Create my account</button>
+          <LogIn className="button plain" />
+        </div>
+        <small className="center">No password. You log in with your face or fingerprint.</small>
         {busy && <p className="working" role="status">{busy}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </form>

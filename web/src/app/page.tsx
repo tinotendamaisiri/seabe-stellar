@@ -2,10 +2,12 @@ import { Reach } from "@/components/Reach";
 import { CreateAccount } from "@/components/CreateAccount";
 import { JOBS } from "@/components/jobs";
 import { LogIn } from "@/components/LogIn";
+import { TO_MY_PAGE } from "@/lib/mine";
 
 export default function Home() {
   return (
     <div className="home">
+      <script dangerouslySetInnerHTML={{ __html: TO_MY_PAGE }} />
       <Reach />
       <section className="hero">
         <h1>

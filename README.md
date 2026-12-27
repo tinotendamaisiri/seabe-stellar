@@ -70,9 +70,9 @@ gateway to one provider. `CRON_SECRET` lets the clock in
 An agent that can spend your money is only safe if something other than the agent holds the line.
 Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
 
-- **The worker signs the limits.** Most dollars a day, and how much must always stay. The key is
-  made on the worker's own device and never leaves it. The device also checks what it is asked to
-  sign.
+- **The worker signs the limits.** Most dollars a day, and how much must always stay. The key
+  comes from a passkey on the worker's own device, so a face or a fingerprint logs them in, and we
+  never see it. The device also checks what it is asked to sign.
 - **Every agent signs the whole deal.** One transaction carries the signatures of all agents that
   are in. If one is missing, or one person's limits don't allow it, nobody's money moves.
 - **There is no pot to run off with.** The dollars go from each worker to the broker in the same
@@ -128,8 +128,8 @@ Before real money could flow, Seabe would need:
 - agent keys in separate custody. The server now derives one key for each agent. The contract keeps
   a stolen one within its worker's limits, but it could still agree to a bad share.
 - an answer to what counts as investment advice where the worker lives.
-- a way back in for a worker who loses their phone. For now the key can only be copied to a second
-  one beforehand.
+- a way back in for a worker who loses their phone and doesn't sync passkeys, or whose device can't
+  make one. For now their key can only be copied to a second phone beforehand.
 
 ## Layout
 

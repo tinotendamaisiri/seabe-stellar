@@ -58,6 +58,17 @@ export function Street({ id }: { id: string }) {
     return () => clearInterval(timer);
   }, [street, refresh]);
 
+  /** So that one visitor can fill a whole day. Every tip is a payment of its own. */
+  const sendClients = () =>
+    run("Clients are paying…", async () => {
+      const { workers } = street!;
+      const tips = workers.map(({ address }) =>
+        call("tips", "POST", { workers: [address], dollars: Math.round(100 + Math.random() * 300) / 100 }),
+      );
+      await Promise.all(tips);
+      await refresh();
+    });
+
   const endDay = () =>
     run("The agents are meeting…", async () => {
       let progress: Progress[] = [];
@@ -95,6 +106,11 @@ export function Street({ id }: { id: string }) {
             <button className="plain" onClick={() => setAdding(!isAdding)} aria-expanded={isAdding}>
               Add someone
             </button>
+            {workers.length > 0 && (
+              <button className="plain" onClick={sendClients} disabled={busy !== null}>
+                Tip everyone
+              </button>
+            )}
             {workers.length > 0 && (
               <Link className="button plain" href={`/s/${id}/till`}>
                 Card machine
@@ -136,13 +152,18 @@ export function Street({ id }: { id: string }) {
             End the day
           </button>
         </div>
-        {busy && tonight.length === 0 && <p className="working" role="status">{busy}</p>}
+        {busy && !busy.startsWith("Clients") && tonight.length === 0 && <p className="working" role="status">{busy}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {tonight.map((progress) => (
-          <Meeting key={progress.id} progress={progress} />
+          <Meeting
+            key={progress.id}
+            progress={progress}
+            record={meetings.find((m) => m.id === progress.id)}
+          />
         ))}
-        {past.map((meeting) => (
-          <details key={meeting.id}>
+        {past.map((meeting, i) => (
+          // With nothing new to do here, the last meeting is what there is to see.
+          <details key={meeting.id} open={i === 0 && tipped.length === 0 && tonight.length === 0}>
             <summary>{fromMinutes(meeting).title}</summary>
             <Meeting progress={fromMinutes(meeting)} record={meeting} />
           </details>

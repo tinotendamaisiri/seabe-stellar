@@ -43,6 +43,7 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
       ? [...meetings.slice(0, -1), { ...meetings.at(-1)!, ...next }]
       : [{ ...blank("none", [], 0), ...next }];
   const now = meetings.at(-1);
+  const without = (who: string) => new Set([...(now?.speaking ?? [])].filter((w) => w !== who));
   switch (step.type) {
     case "absent": {
       const WHY = {
@@ -54,9 +55,10 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
     }
     case "speaking":
       return change({ speaking: new Set([...(now?.speaking ?? []), step.who]) });
+    case "silent":
+      return change({ speaking: without(step.who) });
     case "said": {
-      const speaking = new Set(now?.speaking);
-      speaking.delete(step.line.who);
+      const speaking = without(step.line.who);
       return change({ speaking, lines: [...(now?.lines ?? []), step.line] });
     }
     case "deciding":
@@ -159,6 +161,12 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
                 </li>
               ))}
             </ul>
+            {bought.closedSince && (
+              <p>
+                The stock market was closed, so the test broker used the last price, from{" "}
+                {new Date(bought.closedSince).toLocaleDateString([], { dateStyle: "long", timeZone: "UTC" })}.
+              </p>
+            )}
             <a href={bought.url}>See it on Stellar</a>
           </div>
         )}

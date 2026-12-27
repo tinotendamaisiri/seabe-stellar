@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import deployment from "@/deployment.json";
 import { offers } from "@/lib/amounts";
@@ -15,10 +16,11 @@ type Props = {
   team: { address: string; name: string }[];
   currency: string;
   rates: Record<string, number>;
+  street: string;
 };
 
 /** The client's side. No agent and no account: they pay, and the worker has it. */
-export function TipForm({ worker, team, currency, rates }: Props) {
+export function TipForm({ worker, team, currency, rates, street }: Props) {
   const [money, setMoney] = useState(rates[currency] ? currency : "USD");
   const rate = rates[money] ?? 1;
   const choices = offers(rate);
@@ -48,7 +50,12 @@ export function TipForm({ worker, team, currency, rates }: Props) {
         <p>
           <a href={paid.url}>See the payment on Stellar</a>
         </p>
-        <button onClick={() => setPaid(undefined)}>Tip again</button>
+        <div className="row">
+          <button onClick={() => setPaid(undefined)}>Tip again</button>
+          <Link className="button plain" href={`/s/${street}`}>
+            Back to the street
+          </Link>
+        </div>
       </section>
     );
   }

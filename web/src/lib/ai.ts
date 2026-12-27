@@ -1,7 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getVercelOidcToken } from "@vercel/oidc";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Source } from "./types";
 
 /**
@@ -20,7 +19,7 @@ async function connect(): Promise<{ client: Anthropic; model: string }> {
   return { client, model: SEABE_MODEL ?? "anthropic/claude-haiku-5.5" };
 }
 
-/** Something the AI can look up while it thinks. */
+/** Something the AI can look up while it thinks. A `url` in what it returns counts as a source. */
 export type Tool = {
   name: string;
   description: string;
@@ -34,22 +33,27 @@ type Question<S extends z.ZodType> = {
   system: string;
   prompt: string;
   tools?: Tool[];
-  /** How many times it may search the web. */
-  searches?: number;
 };
 
 /** Rounds of looking things up before it has to answer. */
 const MAX_LOOKUPS = 5;
+/** Tries after that, if its answer doesn't fit. */
+const MAX_REPAIRS = 2;
+const ANSWER = "answer";
 
-/** Asks one question, lets the AI look things up, and returns what fits `schema`. */
+/**
+ * Asks one question, lets the AI look things up, and returns what fits `schema`.
+ * It answers by calling a tool, because every model can do that, while each
+ * maker has its own way to promise a format.
+ */
 export async function ask<S extends z.ZodType>(
   question: Question<S>,
 ): Promise<{ value: z.infer<S>; sources: Source[] }> {
-  const { schema, system, prompt, tools = [], searches = 0 } = question;
+  const { schema, system, prompt, tools = [] } = question;
   const { client, model } = await connect();
   const sources = new Map<string, Source>();
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: prompt }];
-  const offered: Anthropic.ToolUnion[] = tools.map(({ name, description, asks }) => ({
+  const lookups: Anthropic.ToolUnion[] = tools.map(({ name, description, asks }) => ({
     name,
     description,
     input_schema: {
@@ -58,60 +62,66 @@ export async function ask<S extends z.ZodType>(
       required: ["query"],
     },
   }));
-  if (searches > 0) {
-    // The gateway drops the newer web search versions without an error, and the
-    // model then answers from memory.
-    offered.push({ type: "web_search_20250305", name: "web_search", max_uses: searches });
-  }
+  const answering: Anthropic.ToolUnion = {
+    name: ANSWER,
+    description: "Gives your final answer. Call it once, when you are ready.",
+    input_schema: z.toJSONSchema(schema, { target: "draft-7" }) as Anthropic.Tool.InputSchema,
+  };
 
-  for (let turn = 0; ; turn++) {
-    const reply = await client.messages.parse({
+  for (let turn = 0; turn <= MAX_LOOKUPS + MAX_REPAIRS; turn++) {
+    const reply = await client.messages.create({
       model,
       max_tokens: 6000,
-      system,
+      system: `${system}\n\nAlways finish by calling the tool "${ANSWER}". Nobody reads any other text.`,
       messages,
-      ...(offered.length > 0 && {
-        tools: offered,
-        tool_choice: { type: turn < MAX_LOOKUPS ? "auto" : "none" } as const,
-      }),
-      output_config: { effort: "low", format: zodOutputFormat(schema) },
+      tools: turn < MAX_LOOKUPS ? [...lookups, answering] : [answering],
     });
-    for (const block of reply.content) {
-      if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
-        for (const { url, title } of block.content) sources.set(url, { url, title });
-      }
-    }
-    if (reply.stop_reason === "end_turn" && reply.parsed_output) {
-      return { value: reply.parsed_output, sources: [...sources.values()] };
-    }
-    const more = reply.stop_reason === "tool_use" || reply.stop_reason === "pause_turn";
-    if (!more || turn >= MAX_LOOKUPS) {
-      throw new Error(`The AI gave no usable answer (${reply.stop_reason})`);
-    }
-    messages.push({ role: "assistant", content: reply.content });
     const calls = reply.content.filter((block) => block.type === "tool_use");
-    if (calls.length > 0) {
-      messages.push({
-        role: "user",
-        content: await Promise.all(calls.map((call) => answer(call, tools))),
-      });
-    }
+    const final = calls.find((call) => call.name === ANSWER);
+    const answered = final && schema.safeParse(final.input);
+    if (answered?.success) return { value: answered.data, sources: [...sources.values()] };
+
+    messages.push({ role: "assistant", content: reply.content });
+    messages.push({
+      role: "user",
+      content:
+        calls.length === 0
+          ? `Now call the tool "${ANSWER}".`
+          : await Promise.all(
+              calls.map((call) =>
+                call === final
+                  ? failed(call, `This doesn't fit: ${z.prettifyError(answered!.error!)}`)
+                  : lookUp(call, tools, sources),
+              ),
+            ),
+    });
   }
+  throw new Error("The AI gave no usable answer");
 }
 
-async function answer(
+const failed = (call: Anthropic.ToolUseBlock, why: string): Anthropic.ToolResultBlockParam => ({
+  type: "tool_result",
+  tool_use_id: call.id,
+  content: why,
+  is_error: true,
+});
+
+async function lookUp(
   call: Anthropic.ToolUseBlock,
   tools: Tool[],
+  sources: Map<string, Source>,
 ): Promise<Anthropic.ToolResultBlockParam> {
   const { query } = call.input as { query?: string };
   try {
     const tool = tools.find((t) => t.name === call.name);
-    if (!tool || !query) throw new Error("No such lookup");
-    const content = JSON.stringify(await tool.run(query));
-    return { type: "tool_result", tool_use_id: call.id, content };
+    if (!tool || !query) return failed(call, "There is no such lookup.");
+    const found = await tool.run(query);
+    for (const { url, title } of Array.isArray(found) ? found : []) {
+      if (url) sources.set(url, { url, title });
+    }
+    return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(found) };
   } catch (error) {
-    const content = `That didn't work: ${(error as Error).message}`;
-    return { type: "tool_result", tool_use_id: call.id, content, is_error: true };
+    return failed(call, `That didn't work: ${(error as Error).message}`);
   }
 }
 

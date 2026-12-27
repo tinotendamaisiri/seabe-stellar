@@ -17,6 +17,7 @@ export default async function TipPage({ params }: { params: Promise<{ address: s
       team={team.map((w) => ({ address: w.address, name: w.name }))}
       currency={currency}
       rates={rates}
+      street={worker.street}
     />
   );
 }

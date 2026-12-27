@@ -1,9 +1,10 @@
 import { unstable_cache } from "next/cache";
+import { pastOf, type Past, yahooName } from "./market";
 import type { Share } from "./types";
 
 /**
  * What the broker can sell: whatever exists as a real tokenized share. xStocks
- * publishes that list, with live prices, at https://docs.xstocks.fi
+ * publishes that list, with prices, at https://docs.xstocks.fi
  */
 const XSTOCKS = "https://api.xstocks.fi/api/v2/public/assets";
 const DAY = 86_400;
@@ -12,15 +13,21 @@ type Asset = {
   symbol: string;
   name: string;
   isTradingHalted: boolean;
-  underlying: { exchange: { name: string } | null } | null;
+  underlying: { symbol: string; exchange: { name: string; mic: string } | null } | null;
 };
-type Listed = Share & { symbol: string };
+type Listed = Share & { symbol: string; yahoo: string };
 
 async function get<T>(url: string, init: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return (await response.json()) as T;
 }
+
+/**
+ * Funds that multiply or bet against another price every day. They lose value
+ * over time by design, so no agent should put someone's tips in one.
+ */
+const GAMBLES = /\b[23](\.\d+)?x\b|\bdaily\b|\bultrapro\b|\bvix\b/i;
 
 /** The list comes in many large pages, so several are read at the same time. */
 const PAGES_AT_ONCE = 6;
@@ -38,15 +45,16 @@ async function download(): Promise<Listed[]> {
     if (pages.some(({ page }) => !page.hasNextPage)) break;
   }
   return assets.flatMap(({ symbol, name, isTradingHalted, underlying }) =>
-    isTradingHalted || !underlying?.exchange
+    isTradingHalted || !underlying || GAMBLES.test(name)
       ? []
       : [
           {
             // The contract names a share with letters, digits and underscores.
             id: symbol.replace(/x$/, "").replace(/[^A-Za-z0-9]/g, "_").toUpperCase(),
             name: name.replace(/ xStock$/, ""),
-            exchange: underlying.exchange.name,
+            exchange: underlying.exchange?.name ?? "",
             symbol,
+            yahoo: yahooName(underlying.symbol, underlying.exchange?.mic),
           },
         ],
   );
@@ -56,7 +64,7 @@ async function download(): Promise<Listed[]> {
  * The download is about 10 MB and what we need of it is small, so the result is
  * kept for a day and shared by all servers.
  */
-const world = unstable_cache(download, ["shares"], { revalidate: DAY });
+const world = unstable_cache(download, ["shares-2"], { revalidate: DAY });
 
 const share = ({ id, name, exchange }: Listed): Share => ({ id, name, exchange });
 
@@ -78,13 +86,24 @@ export async function shareNamed(text: string): Promise<Share | null> {
   return found ? share(found) : null;
 }
 
-/** The latest price in dollars, or null while the broker has none. */
-export async function latestPrice(id: string): Promise<number | null> {
-  const found = (await world()).find((s) => s.id === id);
-  if (!found) throw new Error(`${id} is not on the list`);
-  const url = `${XSTOCKS}/${encodeURIComponent(found.symbol)}/price-data`;
+/** What xStocks asks for a share right now, or null while its market is closed. */
+async function quoteOf({ symbol }: Listed): Promise<number | null> {
+  const url = `${XSTOCKS}/${encodeURIComponent(symbol)}/price-data`;
   const { quote } = await get<{ quote: number | null }>(url, { next: { revalidate: 60 } });
   return quote && quote > 0 ? quote : null;
+}
+
+/** Dollars, and the day they are from if the market is closed and this is the last price paid there. */
+export type Price = { price: number; closedSince?: string };
+
+/** The price now or else the last one, or null if neither is known. */
+export async function latestPrice(id: string): Promise<Price | null> {
+  const found = (await world()).find((s) => s.id === id);
+  if (!found) throw new Error(`${id} is not on the list`);
+  const quote = await quoteOf(found).catch(() => null);
+  if (quote) return { price: quote };
+  const past = await pastOf(found.yahoo, found.name);
+  return past && { price: past.price, closedSince: past.day };
 }
 
 const words = (text: string) =>
@@ -95,8 +114,10 @@ const words = (text: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
-/** Shares whose name or ticker fits best and that can be bought now, with their price. */
-export async function searchShares(query: string): Promise<(Share & { price: number })[]> {
+export type Offer = Share & { price: number } & Partial<Omit<Past, "price">>;
+
+/** Shares whose name or ticker fits best and that can be bought now, with their price and past. */
+export async function searchShares(query: string): Promise<Offer[]> {
   const wanted = words(query).filter((word) => word.length > 1);
   const ticker = query.trim().toUpperCase();
   if (!ticker) return [];
@@ -114,8 +135,13 @@ export async function searchShares(query: string): Promise<(Share & { price: num
     .slice(0, 6);
   const priced = await Promise.all(
     best.map(async ({ listed }) => {
-      const price = await latestPrice(listed.id).catch(() => null);
-      return price === null ? [] : [{ ...share(listed), price }];
+      const [quote, past] = await Promise.all([
+        quoteOf(listed).catch(() => null),
+        pastOf(listed.yahoo, listed.name).catch(() => null),
+      ]);
+      const price = quote ?? past?.price;
+      if (!price) return [];
+      return [{ ...share(listed), ...past, price: Number(price.toFixed(2)), day: quote ? undefined : past?.day }];
     }),
   );
   return priced.flat();

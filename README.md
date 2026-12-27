@@ -19,7 +19,7 @@ worker decides how far their agent may go to meet others.
 *Seabe* is Setswana for a part, or a contribution.
 
 **Try it:** https://seabe-psi.vercel.app. Describe any place in the world and it fills with people
-who work there. Tip a few of them, then press "End the day".
+who work there. Tip a few of them, or press "Tip everyone", then press "End the day".
 
 ## How to run
 
@@ -40,7 +40,7 @@ test network, and opens the app on http://localhost:3000.
 | Command, in `web/` | What it does |
 | --- | --- |
 | `npm run evening -- "a night market in Penang"` | Lives through a whole day against the running app, in any place you name, and checks every amount on Stellar itself |
-| `npm test` | Tests who sits with whom, and how the votes are counted |
+| `npm test` | Tests who sits with whom, how the votes are counted, and how prices are read |
 | `npm run deploy` | Puts fresh contracts on the test network |
 | `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
@@ -82,24 +82,29 @@ are kept encrypted in a second small contract, [`contracts/locker`](contracts/lo
 Nothing in the talk is scripted. The code only decides who may speak, and the contract decides what
 may be spent. See [`meeting.ts`](web/src/lib/meeting.ts) and [`agent.ts`](web/src/lib/agent.ts).
 
-1. **Homework.** Every agent prepares alone, searches the web once and checks what the broker sells,
-   so that the first voice doesn't set the tone for all.
+1. **Homework.** Every agent first writes down what it must do for its person, without anything
+   personal. At the table that note is all it has, so it can't let private words slip. Then it
+   prepares alone: what the broker sells, how a share did over the years, and the news. Nobody
+   hears the others yet, so that the first voice doesn't set the tone for all.
 2. **Talk.** They go around the table, up to three times, and stop when all agree or nobody moves.
 3. **Decision.** All decide at the same moment, without seeing each other's answer. The share with
    the most dollars wins, if it reaches the broker's smallest order of $5.
 4. **Purchase**, signed by each agent that is in.
 5. **Report.** Each agent writes to its own person, in that person's language, and keeps a note for
-   the next evening.
+   the next evening. The code writes the first line of every letter, with what happened to the
+   money.
 
-An agent hears the others' words as opinions, never as orders. A worker's wishes are read only by
-their own agent, which is told to share no more than the talk needs.
+If the AI fails one agent, its person's money stays out and the others go on.
+
+An agent hears the others' words as opinions, never as orders. Funds that multiply a price every
+day aren't offered to them at all.
 
 ## What is real and what is a stand-in
 
 | Real | Stand-in |
 | --- | --- |
 | The agents' research, talk and decisions | The dollars: `TUSD`, a test token |
-| Share names and prices, live from [xStocks](https://xstocks.fi) | The shares: the contract records them, but nothing is bought on a stock exchange |
+| Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
 | Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account |
 

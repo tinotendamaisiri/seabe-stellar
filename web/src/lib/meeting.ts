@@ -1,5 +1,6 @@
 import deployment from "../deployment.json";
-import { type Brief, decide, open, report, speak, type Table } from "./agent";
+import { type Brief, decide, open, prepare, report, speak, type Table } from "./agent";
+import { isOutOfCredit } from "./ai";
 import { explorerTx } from "./explorer";
 import { Refusal, write } from "./chain";
 import { recallList, save } from "./locker";
@@ -18,6 +19,17 @@ import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, workersOn 
 const ROUNDS = 3;
 /** The price may rise this much while the deal is being signed. */
 const MAX_RISE = 1.01;
+
+/**
+ * What the AI answers for one agent, or null if it fails. The others can go on
+ * without that agent, unless there is no credit left for anyone.
+ */
+const attempt = <T>(answer: Promise<T>): Promise<T | null> =>
+  answer.catch((error) => {
+    if (isOutOfCredit(error)) throw error;
+    console.error(error);
+    return null;
+  });
 
 /**
  * Ends the day on one street. Agents whose people were tipped are seated with
@@ -40,7 +52,8 @@ export async function* endDay(street: string): AsyncGenerator<Step> {
         const [left, holdings] = await Promise.all([leftToday(address), readHoldings(address)]);
         const earned = tips.get(address)!;
         const canSpend = allowed(earned.dollars, left);
-        const brief = { worker, diary: diaries.get(address)!, tips: earned, canSpend, holdings };
+        const diary = diaries.get(address)!;
+        const brief: Brief = { worker, diary, tips: earned, canSpend, holdings, mandate: "" };
         return { place, reach, brief };
       }),
   );
@@ -85,7 +98,7 @@ async function* meet(id: string, street: string, table: Table): AsyncGenerator<S
   const at = new Date().toISOString();
   const pool = winner(decisions, table.minimum);
   const share = choices.find((c) => c.id === pool?.ticker);
-  const price = share && (await latestPrice(share.id));
+  const price = share && (await latestPrice(share.id))?.price;
   const outcome: Minutes["outcome"] =
     pool && share && price
       ? { share, price }
@@ -114,11 +127,23 @@ async function* meet(id: string, street: string, table: Table): AsyncGenerator<S
   });
 }
 
+const NO_MANDATE = "You couldn't read their wishes tonight, so keep their money out.";
+
 /** Everyone prepares at the same time and hears the others only afterwards. */
 async function* openings(table: Table, lines: Line[]): AsyncGenerator<Step> {
   for (const { worker } of table.briefs) yield { type: "speaking", who: worker.address };
-  const opened = await Promise.all(table.briefs.map((brief) => open(brief, table)));
-  for (const line of opened) {
+  const opened = await Promise.all(
+    table.briefs.map(async (brief) => {
+      brief.mandate = (await attempt(prepare(brief.worker))) || NO_MANDATE;
+      return attempt(open(brief, table));
+    }),
+  );
+  if (opened.every((line) => line === null)) throw new Error("No agent could prepare");
+  for (const [i, line] of opened.entries()) {
+    if (!line) {
+      yield { type: "silent", who: table.briefs[i].worker.address };
+      continue;
+    }
     lines.push(line);
     yield { type: "said", line };
   }
@@ -127,15 +152,21 @@ async function* openings(table: Table, lines: Line[]): AsyncGenerator<Step> {
 /** Goes around the table until everyone backs the same share or nobody moves any more. */
 async function* talk(table: Table, lines: Line[]): AsyncGenerator<Step> {
   const count = table.briefs.length;
-  const stands = () => lines.slice(-count).map((l) => `${l.who} ${l.backs?.id}`).sort().join();
-  const agreed = () => new Set(lines.slice(-count).map((l) => l.backs?.id)).size === 1;
+  /** What each agent backs, going by the last thing it said. */
+  const latest = () => new Map(lines.map(({ who, backs }) => [who, backs?.id]));
+  const stands = () => [...latest()].map(String).sort().join();
+  const agreed = () => new Set(latest().values()).size === 1;
   for (let round = 0; round < ROUNDS; round++) {
     const before = stands();
     for (let turn = 0; turn < count; turn++) {
       // Someone else starts each round, so that nobody always has the last word.
       const brief = table.briefs[(round + turn) % count];
       yield { type: "speaking", who: brief.worker.address };
-      const line = await speak(brief, table, lines);
+      const line = await attempt(speak(brief, table, lines));
+      if (!line) {
+        yield { type: "silent", who: brief.worker.address };
+        continue;
+      }
       lines.push(line);
       yield { type: "said", line };
     }
@@ -146,7 +177,10 @@ async function* talk(table: Table, lines: Line[]): AsyncGenerator<Step> {
 async function collect(table: Table, lines: Line[], choices: Share[]): Promise<Decision[]> {
   return Promise.all(
     table.briefs.map(async (brief) => {
-      const decision = await decide(brief, table, lines, choices);
+      const { address: who, name } = brief.worker;
+      const why = "My line went dead before I could decide, so the money stays where it is.";
+      const silent: Decision = { who, name, amounts: {}, why };
+      const decision = (await attempt(decide(brief, table, lines, choices))) ?? silent;
       const amounts = Object.entries(decision.amounts).map(
         ([id, dollars]) => [id, allowed(dollars, brief.canSpend)] as const,
       );
@@ -179,7 +213,7 @@ async function buy(
   parts: { who: string; amount: number }[],
   { briefs }: Table,
 ): Promise<Bought> {
-  const price = await quoteNow(share.id);
+  const { price, closedSince } = await quoteNow(share.id);
   const { hash } = await write(
     "agent",
     deployment.seabe,
@@ -198,6 +232,7 @@ async function buy(
   return {
     share,
     price,
+    closedSince,
     total: parts.reduce((sum, { amount }) => sum + amount, 0),
     url: explorerTx(hash),
     parts: parts.map(({ who, amount }) => ({
@@ -222,11 +257,11 @@ async function* tellEveryone(
   const ledger = (await server.getLatestLedger()).sequence;
   const resultFor = ({ worker }: Brief) => {
     if (!bought) return nothing;
-    const deal = `Together they bought ${bought.share.name} for ${showUsd(bought.total)}.`;
+    const deal = `The table bought ${bought.share.name} for ${showUsd(bought.total)}.`;
     const part = bought.parts.find((p) => p.who === worker.address);
     return part
-      ? `${deal} ${worker.name} put in ${showUsd(part.amount)} and owns ${showShares(part.shares)} shares of it.`
-      : `${deal} You kept ${worker.name}'s money out, so all their tips stay in their account.`;
+      ? `${deal} ${showUsd(part.amount)} of it is ${worker.name}’s, which is ${showShares(part.shares)} shares.`
+      : `${deal} None of ${worker.name}’s money is in it, and all their tips stay in their account.`;
   };
   const diaries = await Promise.all(
     table.briefs.map(async (brief) => {
@@ -238,6 +273,7 @@ async function* tellEveryone(
         note: result,
       }));
       const isIn = bought?.parts.some((p) => p.who === worker.address);
+      const letter = { meeting: id, at, result, text: message };
       return {
         kind: "diary" as const,
         about: worker.address,
@@ -245,7 +281,8 @@ async function* tellEveryone(
           // Tips that nobody put to work wait for the next meeting.
           since: isIn ? ledger : diary.since,
           notes: [...diary.notes, note].slice(-10),
-          messages: [...diary.messages, { meeting: id, at, text: message }].slice(-20),
+          messages: [...diary.messages, letter].slice(-20),
+          mandate: brief.mandate,
         },
       };
     }),

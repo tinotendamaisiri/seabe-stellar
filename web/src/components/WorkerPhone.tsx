@@ -64,10 +64,11 @@ export function WorkerPhone({ street, worker, onChange }: Props) {
             <h4>From the agent</h4>
             {view.messages.length === 0 && <p>Nothing yet. It writes after its first meeting.</p>}
             <ul className="messages">
-              {view.messages.map(({ meeting, at, text }) => (
+              {view.messages.map(({ meeting, at, result, text }) => (
                 <li key={meeting + at}>
                   <time dateTime={at}>{new Date(at).toLocaleString([], { dateStyle: "medium" })}</time>
-                  <p>{text}</p>
+                  {result && <p><strong>{result}</strong></p>}
+                  {text !== result && <p>{text}</p>}
                 </li>
               ))}
             </ul>
@@ -89,6 +90,12 @@ export function WorkerPhone({ street, worker, onChange }: Props) {
           ))}
           <form onSubmit={changeWishes}>
             <GoalsField value={view.goals} />
+            {view.mandate && (
+              <p>
+                Your words stay with your agent. This is all it took to the last table:{" "}
+                <q>{view.mandate}</q>
+              </p>
+            )}
             <ReachField value={reach} />
             <button className="plain" disabled={busy !== null}>
               Tell the agent

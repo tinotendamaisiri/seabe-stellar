@@ -26,6 +26,8 @@ export type Diary = {
   /** Notes the agent wrote to itself. */
   notes: string[];
   messages: Message[];
+  /** What the agent took of its person's wishes to the last table. */
+  mandate?: string;
 };
 
 export async function readWorkers(addresses: string[]): Promise<Worker[]> {
@@ -53,7 +55,7 @@ export async function readHoldings(address: string): Promise<Holding[]> {
   );
   return Promise.all(
     held.map(async ([id, { shares, paid }]) => {
-      const [share, price] = await Promise.all([
+      const [share, latest] = await Promise.all([
         shareById(id).catch(() => null),
         latestPrice(id).catch(() => null),
       ]);
@@ -62,7 +64,7 @@ export async function readHoldings(address: string): Promise<Holding[]> {
         share: share ?? { id, name: id, exchange: "" },
         shares: count,
         paid: fromUsd(paid),
-        worth: price === null ? null : count * price,
+        worth: latest && count * latest.price,
       };
     }),
   );
@@ -112,5 +114,6 @@ export async function readPrivate(worker: Worker): Promise<PrivateView> {
     keep: fromUsd(limits.keep),
     balance: fromUsd(balance),
     messages: [...diaries.get(address)!.messages].reverse(),
+    mandate: diaries.get(address)!.mandate ?? "",
   };
 }

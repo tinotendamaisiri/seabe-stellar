@@ -7,7 +7,7 @@ import { server } from "./network";
 import { readPlaces } from "./places";
 import { BadRequest } from "./errors";
 import { agentKey, lock, unlock } from "./secrets";
-import { latestPrice } from "./shelf";
+import { latestPrice, type Price } from "./shelf";
 import type { Action, ToSign } from "./types";
 import { type Diary, type Worker, workersOn } from "./workers";
 
@@ -122,10 +122,10 @@ const openAccounts = (workers: string[]) =>
     await send("sponsor", missing.map(open));
   });
 
-/** Has the broker report today's price, and returns it in dollars. */
-export async function quoteNow(ticker: string): Promise<number> {
-  const price = await latestPrice(ticker);
-  if (price === null) throw new Error(`The broker has no price for ${ticker} right now`);
-  await write("broker", deployment.seabe, "set_price", { ticker, price: usd(price) });
-  return price;
+/** Has the broker report the latest price to the contract, and returns it. */
+export async function quoteNow(ticker: string): Promise<Price> {
+  const latest = await latestPrice(ticker);
+  if (!latest) throw new Error(`The broker has no price for ${ticker} right now`);
+  await write("broker", deployment.seabe, "set_price", { ticker, price: usd(latest.price) });
+  return latest;
 }

@@ -46,10 +46,18 @@ export type PrivateView = {
   keep: number;
   balance: number;
   messages: Message[];
+  /** What the agent took of their wishes to the last table. Empty before the first meeting. */
+  mandate: string;
 };
 
 /** From an agent to its own person, after a meeting. */
-export type Message = { meeting: string; at: string; text: string };
+export type Message = {
+  meeting: string;
+  at: string;
+  /** What happened to their money, written by the code and not by the AI. Older letters have none. */
+  result?: string;
+  text: string;
+};
 
 export type Source = { url: string; title: string };
 
@@ -70,6 +78,8 @@ export type Decision = { who: string; name: string; amounts: Record<string, numb
 export type Bought = {
   share: Share;
   price: number;
+  /** The day of that price, if the stock market was closed. */
+  closedSince?: string;
   total: number;
   url: string;
   parts: { who: string; name: string; amount: number; shares: number }[];
@@ -101,6 +111,8 @@ export type Step =
   | { type: "absent"; people: { name: string; why: "limits" | "alone" }[] }
   | { type: "speaking"; who: string }
   | { type: "said"; line: Line }
+  /** The AI failed this agent, so its turn passes. */
+  | { type: "silent"; who: string }
   | { type: "deciding" }
   | { type: "decided"; decisions: Decision[] }
   | { type: "buying"; share: Share }

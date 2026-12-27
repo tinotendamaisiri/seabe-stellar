@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { call } from "@/lib/device";
 import type { Shift } from "@/lib/types";
+import { Suggest } from "./Suggest";
 import { useTask } from "./useTask";
 
 const MOST = 3;
@@ -38,7 +39,7 @@ export function Jobs({ address, shifts, onChange }: Props) {
           </label>
           <label>
             Where you work
-            <input value={where} maxLength={160} required onChange={(e) => change(key, { where: e.target.value })} />
+            <Suggest from="places" value={where} onChange={(next) => change(key, { where: next })} required />
           </label>
           <label>
             Clock out

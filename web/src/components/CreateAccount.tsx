@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useRef } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { act, keep, newKeys, rememberAccount } from "@/lib/device";
 import { makePasskey } from "@/lib/passkey";
 import type { Reach } from "@/lib/types";
 import { LogIn } from "./LogIn";
 import { LimitFields, ReachField } from "./PersonFields";
+import { Suggest } from "./Suggest";
 import { useTask } from "./useTask";
 
 /** One text for the agent, which the person can read and change later. */
@@ -23,6 +24,8 @@ const wishes = (goals: string, companies: string, likes: string) =>
 export function CreateAccount() {
   const router = useRouter();
   const { busy, error, run } = useTask();
+  const [where, setWhere] = useState("");
+  const [companies, setCompanies] = useState("");
   // A second try, after a failure, opens the account under the same key.
   const own = useRef<string>(undefined);
 
@@ -44,8 +47,8 @@ export function CreateAccount() {
         address,
         name: text("name"),
         work: text("work"),
-        where: text("where"),
-        goals: wishes(text("goals"), text("companies"), text("likes")),
+        where: where.trim(),
+        goals: wishes(text("goals"), companies.replace(/[\s,]+$/, ""), text("likes")),
         reach: text("reach") as Reach,
         dailyMax: Number(form.get("dailyMax")),
         keep: Number(form.get("keep")),
@@ -77,7 +80,7 @@ export function CreateAccount() {
         <div className="pair">
           <label>
             Where you work
-            <input name="where" maxLength={160} required autoComplete="off" placeholder="New York" />
+            <Suggest from="places" name="where" value={where} onChange={setWhere} required placeholder="New York" />
           </label>
           <label>
             When you clock out
@@ -91,7 +94,7 @@ export function CreateAccount() {
         <div className="pair">
           <label>
             Companies you’d like to invest in
-            <input name="companies" maxLength={160} autoComplete="off" placeholder="Any you know" />
+            <Suggest from="companies" name="companies" value={companies} onChange={setCompanies} many placeholder="Any you know" />
           </label>
           <label>
             What you like

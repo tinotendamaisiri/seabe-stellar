@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isOutOfCredit } from "./ai";
 import { isZone } from "./clock";
 import { BadRequest } from "./errors";
+import type { Suggestion } from "./geography";
 import { REACHES } from "./types";
 import { readWorkers, type Worker } from "./workers";
 
@@ -98,4 +99,20 @@ export async function findWorker(address: string): Promise<Worker> {
   const [worker] = await readWorkers([address]);
   if (!worker) throw new BadRequest("Nobody works here under that address.", 404);
   return worker;
+}
+
+/** What fits the letters typed so far. The same letters get the same answer, so it is kept for a day. */
+export async function suggest(
+  request: Request,
+  find: (typed: string) => Promise<Suggestion[]>,
+): Promise<Response> {
+  const typed = (new URL(request.url).searchParams.get("q") ?? "").trim().toLowerCase().slice(0, 60);
+  try {
+    const found = typed.length < 2 ? [] : await find(typed);
+    return Response.json(found, { headers: { "cache-control": "public, max-age=3600, s-maxage=86400" } });
+  } catch (error) {
+    // Nobody needs a suggestion to go on: they can type the whole name.
+    console.error(error);
+    return Response.json([], { headers: { "cache-control": "no-store" } });
+  }
 }

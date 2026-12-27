@@ -114,6 +114,25 @@ const words = (text: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
+/** Names for someone who is still typing: those that begin that way come first. */
+export async function suggestShares(typed: string): Promise<Share[]> {
+  const wanted = words(typed).join(" ");
+  if (!wanted) return [];
+  const rank = ({ id, name }: Listed) => {
+    const plain = words(name).join(" ");
+    if (id.toLowerCase() === wanted || plain === wanted) return 0;
+    if (plain.startsWith(wanted)) return 1;
+    return ` ${plain}`.includes(` ${wanted}`) ? 2 : 3;
+  };
+  return (await world())
+    .map((listed) => ({ listed, rank: rank(listed) }))
+    .filter((found) => found.rank < 3)
+    // Among equals, the shorter name is the company and not a fund around it.
+    .sort((a, b) => a.rank - b.rank || a.listed.name.length - b.listed.name.length)
+    .slice(0, 6)
+    .map(({ listed }) => share(listed));
+}
+
 export type Offer = Share & { price: number } & Partial<Omit<Past, "price">>;
 
 /** Shares whose name or ticker fits best and that can be bought now, with their price and past. */

@@ -86,6 +86,11 @@ input, textarea, select {
   background: var(--white); border: 1px solid var(--line); border-radius: 18px;
 }
 textarea { resize: vertical; }
+.suggest { position: relative; }
+.suggest ul { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; max-height: 330px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 14px 40px rgb(15 15 15 / 0.16); }
+.suggest li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 0; border-radius: 13px; cursor: pointer; font: 400 16px/1.35 "Inter Variable", sans-serif; }
+.suggest li small { text-align: right; }
+.suggest li[aria-selected="true"] { background: var(--yellow); }
 ::placeholder { color: #6b6b6b; opacity: 1; }
 .check { display: flex; align-items: center; gap: 12px; }
 .check input { width: 24px; min-height: 24px; flex: none; accent-color: var(--ink); }
@@ -136,7 +141,6 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .limits { width: 100%; }
 .limits > div { display: grid; gap: 20px; padding-top: 8px; }
 .tag { display: inline-block; margin-left: 8px; padding: 1px 9px; border: 1px solid currentColor; border-radius: 999px; font: 500 12px/1.5 "Inter Variable", sans-serif; letter-spacing: 0; vertical-align: middle; }
-.start li { padding: 10px 0; border-top: 1px solid var(--line); }
 
 /* A street, by day and by night. */
 .day { display: grid; gap: 40px; padding: 140px var(--edge) clamp(48px, 6vw, 88px); }

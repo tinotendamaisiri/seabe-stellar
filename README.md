@@ -117,6 +117,7 @@ day aren't offered to them at all.
 | | The dollars: `TUSD`, a test token |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
+| Places that appear while someone types, from [Open-Meteo](https://open-meteo.com) and [GeoNames](https://www.geonames.org) | |
 | Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page |
 
 Before real money could flow, Seabe would need:

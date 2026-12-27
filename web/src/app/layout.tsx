@@ -29,7 +29,8 @@ export default function Layout({ children }: { children: ReactNode }) {
           <p>
             Share prices from <a href="https://xstocks.fi">xStocks</a> and{" "}
             <a href="https://finance.yahoo.com">Yahoo Finance</a>. Exchange rates by{" "}
-            <a href="https://www.exchangerate-api.com">Exchange Rate API</a>.
+            <a href="https://www.exchangerate-api.com">Exchange Rate API</a>. Places by{" "}
+            <a href="https://open-meteo.com">Open-Meteo</a> and <a href="https://www.geonames.org">GeoNames</a>.
           </p>
         </footer>
       </body>

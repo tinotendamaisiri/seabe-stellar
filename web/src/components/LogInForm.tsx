@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { accountsHere, hasPasskey, type OwnAccount } from "@/lib/device";
-import { addPasskey, type Code, codeInLink, logIn, openWithCode } from "@/lib/handover";
+import { useCallback, useEffect, useState } from "react";
+import { accountsHere, hasPasskey, loggedIn, type OwnAccount } from "@/lib/device";
+import { addPasskey, type Code, codeInLink, logIn, makeCode, openWithCode } from "@/lib/handover";
+import { DeviceCode } from "./AddPhone";
 import { useTask } from "./useTask";
 
 /** Opens an account that was made earlier, on this device or on another one. */
@@ -14,16 +15,33 @@ export function LogInForm() {
   const [known, setKnown] = useState<OwnAccount>();
   const [code, setCode] = useState<Code | null>(null);
   const [opened, setOpened] = useState("");
+  const [link, setLink] = useState("");
+
+  /** Whoever isn't logged in here has to show first that the account is theirs. */
+  const showCode = useCallback(
+    (account: OwnAccount) =>
+      run("Making a code…", async () => {
+        const isOpen = loggedIn() === account.address || !hasPasskey(account.address);
+        setLink(await makeCode(isOpen ? account.address : await logIn("That didn’t work. Please try again.")));
+      }),
+    [run],
+  );
+
   useEffect(() => {
     const read = () => {
-      setKnown(accountsHere()[0]);
+      const [account] = accountsHere();
+      setKnown(account);
+      if (account && location.hash === "#new") {
+        history.replaceState(null, "", location.pathname);
+        showCode(account);
+      }
       setCode((before) => codeInLink() ?? before);
     };
     read();
     // Scanning a second code while this page is open changes only the part after the #.
     addEventListener("hashchange", read);
     return () => removeEventListener("hashchange", read);
-  }, []);
+  }, [showCode]);
 
   const enter = (address: string) => router.push(`/w/${address}`);
   const status = (
@@ -79,6 +97,15 @@ export function LogInForm() {
       enter(await logIn(account ? "That didn’t work. Please try again." : "No Seabe account found on this device."));
     });
 
+  if (link) {
+    return (
+      <div className="login">
+        <h1>Log in on a new device</h1>
+        <DeviceCode link={link} onEnd={() => setLink("")} />
+      </div>
+    );
+  }
+
   return (
     <div className="login">
       <h1>Log in</h1>
@@ -86,11 +113,21 @@ export function LogInForm() {
         {known ? `Log in as ${known.name}` : "Use your face or fingerprint"}
       </button>
       {known ? (
-        <button className="link" disabled={busy !== null} onClick={() => setKnown(undefined)}>
-          Not {known.name}?
-        </button>
+        <>
+          <button className="plain" disabled={busy !== null} onClick={() => showCode(known)}>
+            Log in on a new device
+          </button>
+          <button className="link" disabled={busy !== null} onClick={() => setKnown(undefined)}>
+            Not {known.name}?
+          </button>
+        </>
       ) : (
-        <Link href="/#try">Create your account</Link>
+        <>
+          <p>
+            On a device where you’re logged in, press <b>Log in on a new device</b>.
+          </p>
+          <Link href="/#try">Create your account</Link>
+        </>
       )}
       {status}
     </div>

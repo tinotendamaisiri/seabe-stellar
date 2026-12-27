@@ -43,6 +43,8 @@ export function Nav() {
           <LogIn onClick={close} />
           <Link href="/#how" onClick={close}>How it works</Link>
           <a href={explorerContract(deployment.seabe)}>The contract on Stellar</a>
+          {/* Not a Link: on the login page itself only the part after the # changes. */}
+          {mine && <a href="/login#new" onClick={close}>Log in on a new device</a>}
           {mine && <button onClick={leave}>Sign out</button>}
           <p>Seabe runs on Stellar’s test network. The dollars and shares aren’t real.</p>
         </nav>

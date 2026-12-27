@@ -26,7 +26,7 @@ export function Settings({ view: { me, shifts }, onChange, onClose, onSignOut }:
         </button>
       </header>
       <section>
-        <h3>Your phone</h3>
+        <h3>Your devices</h3>
         <AddPhone address={address} />
       </section>
       <section>

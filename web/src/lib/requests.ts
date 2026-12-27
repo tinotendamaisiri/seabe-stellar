@@ -4,6 +4,7 @@ import { isOutOfCredit } from "./ai";
 import { isZone } from "./clock";
 import { BadRequest } from "./errors";
 import type { Suggestion } from "./geography";
+import { models } from "./models";
 import { REACHES } from "./types";
 import { readWorkers, type Worker } from "./workers";
 
@@ -28,6 +29,7 @@ export const Changes = Profile.pick({ goals: true, reach: true })
   .extend({
     shifts: z.array(Profile.pick({ work: true, where: true }).extend({ clockOut: time })).min(1).max(3),
     zone,
+    model: z.string().refine((id) => models().some((model) => model.id === id), "Not one of the AIs here"),
   })
   .partial();
 export const ActionBody = z.discriminatedUnion("kind", [

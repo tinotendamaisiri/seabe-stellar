@@ -1,25 +1,22 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
+import { models } from "./models";
 import type { Source } from "./types";
 
 /**
  * The AI, either straight from its maker or through the Vercel AI Gateway. On
  * Vercel the app signs in as its own project and needs no key at all.
  */
-async function connect(): Promise<{ client: Anthropic; model: string; extra?: object }> {
-  const { ANTHROPIC_API_KEY, AI_GATEWAY_API_KEY, SEABE_MODEL, SEABE_PROVIDER } = process.env;
+async function connect(): Promise<{ client: Anthropic; extra?: object }> {
+  const { ANTHROPIC_API_KEY, AI_GATEWAY_API_KEY, SEABE_PROVIDER } = process.env;
   const timeout = 60_000;
-  if (ANTHROPIC_API_KEY) {
-    const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY, timeout });
-    return { client, model: SEABE_MODEL ?? "claude-haiku-5-5" };
-  }
+  if (ANTHROPIC_API_KEY) return { client: new Anthropic({ apiKey: ANTHROPIC_API_KEY, timeout }) };
   const apiKey = AI_GATEWAY_API_KEY || (await getVercelOidcToken());
   // For example "token-pass", so that a meeting can't spend anything beyond a prepaid plan.
   const extra = SEABE_PROVIDER && { providerOptions: { gateway: { only: [SEABE_PROVIDER] } } };
   const client = new Anthropic({ apiKey, baseURL: "https://ai-gateway.vercel.sh", timeout });
-  const model = SEABE_MODEL ?? "deepseek/deepseek-v4.1-flash";
-  return { client, model, ...(extra && { extra }) };
+  return { client, ...(extra && { extra }) };
 }
 
 /** Something the AI can look up while it thinks. A `url` in what it returns counts as a source. */
@@ -36,6 +33,8 @@ type Question<S extends z.ZodType> = {
   system: string;
   prompt: string;
   tools?: Tool[];
+  /** The AI to ask, or else the usual one. */
+  model?: string;
 };
 
 /** Rounds of looking things up before it has to answer. */
@@ -44,16 +43,32 @@ const MAX_LOOKUPS = 5;
 const MAX_REPAIRS = 2;
 const ANSWER = "answer";
 
+/** Asks one question. If the AI that someone picked can't answer, the usual one does. */
+export async function ask<S extends z.ZodType>(
+  question: Question<S>,
+): Promise<{ value: z.infer<S>; sources: Source[] }> {
+  const [usual] = models();
+  const { model = usual.id } = question;
+  try {
+    return await askOne(question, model);
+  } catch (error) {
+    if (model === usual.id || isOutOfCredit(error)) throw error;
+    console.error(`${model} gave no answer`, error);
+    return askOne(question, usual.id);
+  }
+}
+
 /**
  * Asks one question, lets the AI look things up, and returns what fits `schema`.
  * It answers by calling a tool, because every model can do that, while each
  * maker has its own way to promise a format.
  */
-export async function ask<S extends z.ZodType>(
+async function askOne<S extends z.ZodType>(
   question: Question<S>,
+  model: string,
 ): Promise<{ value: z.infer<S>; sources: Source[] }> {
   const { schema, system, prompt, tools = [] } = question;
-  const { client, model, extra } = await connect();
+  const { client, extra } = await connect();
   const sources = new Map<string, Source>();
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: prompt }];
   const lookups: Anthropic.ToolUnion[] = tools.map(({ name, description, asks }) => ({

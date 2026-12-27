@@ -1,3 +1,5 @@
+import type { Model } from "./models";
+
 /** What the browser and the server tell each other. Nothing here is secret-aware code. */
 
 /** Whom a worker's agent may sit down with. Each one includes those before it. */
@@ -51,6 +53,9 @@ export type PrivateView = {
   messages: Message[];
   /** What the agent took of their wishes to the last table. Empty before the first meeting. */
   mandate: string;
+  /** The AI their agent thinks with, and the ones they can pick. */
+  model: string;
+  models: Model[];
 };
 
 /** From an agent to its own person, after a meeting. */
@@ -176,8 +181,9 @@ export type AccountView = {
   company: { name: string; work: string; place: Place }[];
   /** Their own sample workers who can still spend today, with what they were tipped. */
   samples: { address: string; tips: number }[];
-  /** The meetings their agent was at. */
+  /** The meetings their agent was at, and what it wrote home after each. */
   meetings: MeetingView[];
+  letters: Message[];
   minimum: number;
   rates: Record<string, number>;
 };

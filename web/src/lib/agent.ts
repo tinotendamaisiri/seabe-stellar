@@ -152,6 +152,7 @@ async function toLine(
 /** Before going to the table: what the agent will carry there of its person's own words. */
 export async function prepare(worker: Worker): Promise<string> {
   const { value } = await ask({
+    model: worker.model,
     schema: z.object({
       mandate: z.string().describe("Two to four short sentences, in English, about 'your person'."),
     }),
@@ -175,6 +176,7 @@ export async function prepare(worker: Worker): Promise<string> {
 export async function open(brief: Brief, table: Table): Promise<Line> {
   const { name } = brief.worker;
   const reply = await ask({
+    model: brief.worker.model,
     schema: Turn,
     system: character(brief, table, "the table"),
     tools: [findShare, readNews],
@@ -195,6 +197,7 @@ export async function open(brief: Brief, table: Table): Promise<Line> {
 /** One turn in the talk, after hearing everyone so far. */
 export async function speak(brief: Brief, table: Table, lines: Line[]): Promise<Line> {
   const reply = await ask({
+    model: brief.worker.model,
     schema: Turn,
     system: character(brief, table, "the table"),
     tools: [findShare, readNews],
@@ -220,6 +223,7 @@ export async function decide(
 ): Promise<Decision> {
   const { worker } = brief;
   const question = {
+    model: worker.model,
     schema: z.object({
       why: z
         .string()
@@ -264,6 +268,7 @@ export async function report(
   const { worker } = brief;
   const mine = decisions.find((d) => d.who === worker.address);
   const { value } = await ask({
+    model: worker.model,
     schema: z.object({
       message: z
         .string()

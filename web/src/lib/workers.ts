@@ -6,6 +6,7 @@ import { recall, recallList } from "./locker";
 import { noteKey } from "./secrets";
 import { cents, fromShares, fromUsd } from "./money";
 import { server } from "./network";
+import { models } from "./models";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
 import { seat } from "./tables";
@@ -38,6 +39,8 @@ export type Worker = {
   /** Their jobs, if they told us when they clock out, and the time zone of those times. */
   shifts?: Shift[];
   zone?: string;
+  /** The AI their agent thinks with, if they picked one. */
+  model?: string;
 };
 
 /** What an agent carries from one meeting to the next. */
@@ -139,8 +142,9 @@ async function readAround(me: Worker): Promise<AccountView["around"]> {
 export async function readAccount(me: Worker): Promise<AccountView> {
   const { sequence: ledger } = await server.getLatestLedger();
   const [group, samples] = await Promise.all([workersOn(me.street), workersOn(samplesOf(me.address))]);
+  const diaries = await readDiaries([...group, ...samples]);
   const [tips, holdings, meetings, minimum, rates, balance, around, history] = await Promise.all([
-    readDiaries([...group, ...samples]).then(newTips),
+    newTips(diaries),
     readHoldings(me.address),
     recallList<string>("meetings", me.street).then((ids) => recall<MeetingView>("meeting", ids)),
     minimumOrder(),
@@ -170,6 +174,7 @@ export async function readAccount(me: Worker): Promise<AccountView> {
       .filter((m) => m !== null)
       .filter((m) => (JSON.parse(m.minutes) as Minutes).seats.some((s) => s.who === me.address))
       .reverse(),
+    letters: diaries.get(me.address)!.messages,
     minimum,
     rates,
   };
@@ -197,7 +202,8 @@ export async function readStreet(street: string): Promise<StreetView> {
 
 /** The part that only the worker's own device may ask for. */
 export async function readPrivate(worker: Worker): Promise<PrivateView> {
-  const { address, goals } = worker;
+  const { address, goals, model } = worker;
+  const choices = models();
   const [diaries, limits, balance] = await Promise.all([
     readDiaries([worker]),
     read<Limits>(deployment.seabe, "get_limits", { worker: address }),
@@ -210,5 +216,7 @@ export async function readPrivate(worker: Worker): Promise<PrivateView> {
     balance: fromUsd(balance),
     messages: [...diaries.get(address)!.messages].reverse(),
     mandate: diaries.get(address)!.mandate ?? "",
+    model: choices.find(({ id }) => id === model)?.id ?? choices[0].id,
+    models: choices,
   };
 }

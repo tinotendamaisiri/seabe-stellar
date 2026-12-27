@@ -1,30 +1,32 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { acceptPhoneLink, act, call, heldHere, newKeys, proofFor, rememberAccount } from "@/lib/device";
+import { acceptPhoneLink, act, call, heldHere, logOut, newKeys, proofFor, rememberAccount } from "@/lib/device";
 import { nextShift } from "@/lib/clock";
-import { showUsd } from "@/lib/money";
 import { LIVELY } from "@/lib/tables";
 import type { AccountView, Person, Verdict } from "@/lib/types";
 import { Around } from "./Around";
 import { Balance } from "./Balance";
 import { Countdown } from "./Countdown";
-import { Jobs } from "./Jobs";
+import { Investments } from "./Investments";
 import { blank, fromMinutes, Meeting } from "./Meeting";
 import { Scene } from "./Scene";
+import { Settings } from "./Settings";
 import { TipCode } from "./TipCode";
 import { useTask } from "./useTask";
 import { useEvening } from "./useEvening";
 import { usePayments } from "./usePayments";
-import { WorkerPhone } from "./WorkerPhone";
 
 /** Someone's own page: their balance, their code, and the time until their agent goes to work. */
 export function Account({ address }: { address: string }) {
   const [view, setView] = useState<AccountView>();
   const [isHere, setHere] = useState(true);
   const [isOut, setOut] = useState(false);
+  const [isChanging, setChanging] = useState(false);
   const [failed, setFailed] = useState("");
+  const router = useRouter();
   const { busy, error, run } = useTask();
   const { progress, play, clear } = useEvening();
 
@@ -80,6 +82,11 @@ export function Account({ address }: { address: string }) {
       await refresh();
     });
 
+  function signOut() {
+    logOut();
+    router.push("/");
+  }
+
   // The clock runs on while there is nothing to invest, or while a meeting is on.
   const hasTips = (view?.me.tips ?? 0) > 0;
   const onEnd = useCallback((job: string) => void (hasTips && !isOut && clockOut(job)), [hasTips, isOut, clockOut]);
@@ -115,63 +122,59 @@ export function Account({ address }: { address: string }) {
     );
   }
 
-  const { me, meetings, shifts, zone, around } = view;
+  const { me, meetings, letters, shifts, zone, around } = view;
   return (
-    <>
-      <section className="account">
-        <div className="wallet-side">
-          <h1>{me.name}</h1>
-          <Balance view={view} />
-          <TipCode address={address} name={me.name} />
+    <div className="account">
+      <header className="head">
+        <h1>{me.name}</h1>
+        <div className="row">
+          <button className="plain" onClick={() => setChanging(true)}>
+            Settings
+          </button>
+          <button className="plain" onClick={signOut}>
+            Sign out
+          </button>
         </div>
-        <div className="clock-side">
+      </header>
+
+      <section className="panel money">
+        <Balance view={view} />
+        <TipCode address={address} name={me.name} />
+      </section>
+
+      <div className="beside">
+        <section className="panel clock">
           {shifts.length > 0 && <Countdown shifts={shifts} zone={zone} onEnd={onEnd} />}
-          <Around around={around} />
           <button
             onClick={() => clockOut(shifts.length > 0 ? nextShift(shifts, zone).shift.work : me.work)}
             disabled={!hasTips}
           >
             Clock out now
           </button>
-          {!hasTips && <small>Your agent starts with your next tip.</small>}
+          {hasTips ? <Around around={around} /> : <p className="around">Your agent starts with your next tip.</p>}
           {failed && <p className="error" role="alert">{failed}</p>}
-        </div>
-      </section>
+        </section>
+        <Investments me={me} onChange={refresh} />
+        {meetings.length > 0 && (
+          <section className="panel evenings">
+            <h2>Past evenings</h2>
+            {meetings.map((meeting) => (
+              <details key={meeting.id}>
+                <summary>{fromMinutes(meeting).title}</summary>
+                {letters.filter((letter) => letter.meeting === meeting.id).map(({ at, text }) => <p key={at}>{text}</p>)}
+                <div className="night talked">
+                  <Meeting progress={fromMinutes(meeting)} record={meeting} />
+                </div>
+              </details>
+            ))}
+          </section>
+        )}
+      </div>
 
-      <section className="past">
-        <h2>Your investments</h2>
-        {me.holdings.length === 0 && <p>Nothing yet.</p>}
-        <ul>
-          {me.holdings.map(({ share, paid, worth }) => (
-            <li key={share.id}>
-              <h3>{share.name}</h3>
-              <p>
-                {showUsd(worth ?? paid)} <small>from {showUsd(paid)} in tips</small>
-              </p>
-            </li>
-          ))}
-        </ul>
-        {meetings.map((meeting) => (
-          <details key={meeting.id}>
-            <summary>{fromMinutes(meeting).title}</summary>
-            <div className="night talked">
-              <Meeting progress={fromMinutes(meeting)} record={meeting} />
-            </div>
-          </details>
-        ))}
-      </section>
-
-      <section className="settings">
-        <details>
-          <summary>Your jobs</summary>
-          <Jobs address={address} shifts={shifts} onChange={refresh} />
-        </details>
-        <details>
-          <summary>Your agent</summary>
-          <WorkerPhone page={`/w/${address}`} worker={me} onChange={refresh} />
-        </details>
-      </section>
-    </>
+      {isChanging && (
+        <Settings view={view} onChange={refresh} onClose={() => setChanging(false)} onSignOut={signOut} />
+      )}
+    </div>
   );
 }
 

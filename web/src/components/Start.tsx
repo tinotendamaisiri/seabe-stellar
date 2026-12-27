@@ -51,11 +51,11 @@ export function Start() {
     <div className="start">
       <form onSubmit={fill}>
         <h2>
-          <label htmlFor="description">
-            Name any place <span className="soft">in the world</span>
-          </label>
+          Open to <span className="soft">every city.</span>
         </h2>
-        <p>It fills with people who work there. Tip a few of them, then end their day.</p>
+        <p>
+          <label htmlFor="description">Name any place, and the people who work there appear.</label>
+        </p>
         <textarea
           id="description"
           name="description"

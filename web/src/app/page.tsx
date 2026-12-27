@@ -27,7 +27,7 @@ export default function Home() {
 
       <section className="how" id="how">
         <div>
-          <h2>An agent that works only for you</h2>
+          <h2>Your goals. Your agent.</h2>
           <p className="lead">It brainstorms with the other agents on your behalf.</p>
         </div>
         <div className="right">

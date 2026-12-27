@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { explorerAccount, shortWallet } from "@/lib/explorer";
 import { showShares, showUsd } from "@/lib/money";
+import { headsOf, leading } from "@/lib/tally";
 import type { Line, Seat, Verdict } from "@/lib/types";
 import type { Progress } from "./Meeting";
 import { type Card, Strings } from "./Strings";
@@ -8,7 +11,6 @@ import { type Card, Strings } from "./Strings";
 type Props = {
   me: string;
   progress: Progress;
-  onAnswer: (verdict: Verdict, isIn: boolean) => void;
   onLeave: () => void;
   isBusy: boolean;
   error: string;
@@ -18,18 +20,22 @@ type Props = {
 const latest = (lines: Line[]) => new Map(lines.map((line) => [line.who, line]));
 
 /** The clock-out, as someone watches it: everyone around a pool, and what they want. */
-export function Scene({ me, progress, onAnswer, onLeave, isBusy, error }: Props) {
-  const { seats, lines, decisions, isDeciding, verdict, bought, ending } = progress;
+export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
+  const { seats, lines, decisions, isDeciding, bought, ending } = progress;
+  // The companies race on for a moment after the count. The decision shows when they stop.
+  const [hasStopped, setStopped] = useState(false);
+  const verdict = hasStopped ? progress.verdict : undefined;
   const stands = latest(lines);
   const now = lines.at(-1);
   const talker = seats.find((seat) => seat.who === now?.who);
+  const part = bought?.parts.find(({ who }) => who === me);
   const isOver = bought !== null || ending !== "";
   const nameOf = (seat: Seat) => (seat.who === me ? "You" : seat.name);
 
   return (
     <section className="night scene">
-      <h1 aria-live="polite">{titleOf(progress, me)}</h1>
-      {seats.length > 0 && <Stage me={me} progress={progress} stands={stands} />}
+      <h1 aria-live="polite">{titleOf({ ...progress, verdict }, me)}</h1>
+      {seats.length > 0 && <Stage me={me} progress={progress} stands={stands} onStop={setStopped} />}
       {!verdict && !isOver && (
         <div className="caption" aria-live="polite">
           {talker && now && (
@@ -44,17 +50,20 @@ export function Scene({ me, progress, onAnswer, onLeave, isBusy, error }: Props)
         </div>
       )}
 
-      {verdict && !isOver && (
-        <Question verdict={verdict} mine={lines.filter((line) => line.who === me)} isBusy={isBusy} onAnswer={onAnswer} />
+      {verdict && !ending && (
+        <Reason verdict={verdict} dollars={decisions.find((d) => d.who === me)?.amounts[verdict.share.id] ?? 0} />
       )}
       {bought && (
         <div className="bought">
           <h2>{bought.share.name}</h2>
-          <p>
-            {bought.parts.some((part) => part.who === me)
-              ? `You own ${showShares(bought.parts.find((part) => part.who === me)!.shares)} of it.`
-              : "The others bought it without you."}
-          </p>
+          {part ? (
+            <p>
+              Your {showUsd(part.amount)} went into {showShares(part.shares)} shares, on record for your Stellar wallet{" "}
+              <a href={explorerAccount(me)}>{shortWallet(me)}</a>.
+            </p>
+          ) : (
+            <p>The others bought it without you.</p>
+          )}
           <a href={bought.url}>See the purchase on Stellar</a>
         </div>
       )}
@@ -88,47 +97,23 @@ export function Scene({ me, progress, onAnswer, onLeave, isBusy, error }: Props)
   );
 }
 
-function titleOf({ seats, speaking, lines, isDeciding, verdict, bought, ending, isBuying }: Progress, me: string) {
+function titleOf({ seats, speaking, lines, decisions, isDeciding, verdict, bought, ending }: Progress, me: string) {
   if (bought) return bought.parts.some((part) => part.who === me) ? "Done. It’s yours." : "Your money stays with you.";
   if (ending) return ending;
-  if (isBuying) return "Every agent is signing…";
   if (verdict) return `The verdict: ${verdict.share.name}`;
-  if (isDeciding) return "Time to choose";
+  if (isDeciding || decisions.length > 0) return "Time to choose";
   if (lines.length > 0) return "The agents are brainstorming";
   if (speaking.size > 0) return "The agents are doing their homework";
   return seats.length > 0 ? "Everyone is here" : "Your agent is on its way";
 }
 
-function Question({ verdict, mine, isBusy, onAnswer }: {
-  verdict: Verdict;
-  /** All that their own agent said, first to last. */
-  mine: Line[];
-  isBusy: boolean;
-  onAnswer: Props["onAnswer"];
-}) {
-  const others = mine.flatMap(({ backs }) => (backs && backs.id !== verdict.share.id ? [backs.name] : []));
-  // An agent can come for one share and be won over for another during the talk.
-  const isWonOver = mine.at(-1)?.backs?.id === verdict.share.id;
-  const wanted = isWonOver ? others[0] : others.at(-1);
+/** Why the money goes where it goes. */
+function Reason({ verdict: { share, people, all }, dollars }: { verdict: Verdict; dollars: number }) {
   return (
-    <div className="question">
-      <p>
-        {wanted &&
-          (isWonOver
-            ? `Your agent came for ${wanted} and moved to ${verdict.share.name}. `
-            : `Your agent wanted ${wanted}. `)}
-        The table puts in {showUsd(verdict.total)}, and {showUsd(verdict.mine)} of it is yours.{" "}
-        {wanted ? "Fine with the compromise?" : "Are you in?"}
-      </p>
-      <div className="row">
-        <button disabled={isBusy} onClick={() => onAnswer(verdict, true)}>
-          Yes, I’m in
-        </button>
-        <button className="plain" disabled={isBusy} onClick={() => onAnswer(verdict, false)}>
-          No, keep my money
-        </button>
-      </div>
-    </div>
+    <p className="reason">
+      {share.name} has the most people behind it today: {people} of {all}.{" "}
+      {dollars > 0 ? `That’s where your ${showUsd(dollars)} goes.` : "Your agent keeps your money out."}
+    </p>
   );
 }
 
@@ -140,21 +125,19 @@ const SHORT: Record<string, string> = {
 };
 const shortCountry = (country: string) => SHORT[country] ?? country;
 
-/** How many people an agent speaks for. The name of a sample group starts with it: "42 hotel maids". */
-const headsOf = (seat: Seat) => (seat.isSample && Number.parseInt(seat.name, 10)) || 1;
+type StageProps = {
+  me: string;
+  progress: Progress;
+  stands: Map<string, Line>;
+  onStop: (hasStopped: boolean) => void;
+};
 
-/** Everyone around the pool, with what the leading share has so far. */
-function Stage({ me, progress, stands }: { me: string; progress: Progress; stands: Map<string, Line> }) {
-  const { seats, speaking, verdict, bought, lines, decisions } = progress;
-  const totals = new Map<string, { name: string; dollars: number }>();
-  for (const { backs, upTo } of stands.values()) {
-    if (!backs) continue;
-    const sum = (totals.get(backs.id)?.dollars ?? 0) + upTo;
-    totals.set(backs.id, { name: backs.name, dollars: sum });
-  }
-  const [lead] = [...totals].sort((a, b) => b[1].dollars - a[1].dollars);
+/** Everyone around the pool, where companies race by until most people have settled on one. */
+function Stage({ me, progress, stands, onStop }: StageProps) {
+  const { seats, speaking, verdict, bought, ending, lines, decisions, market } = progress;
+  const lead = leading(seats, lines);
   const share = bought?.share ?? verdict?.share;
-  const leading = share?.id ?? lead?.[0];
+  const first = share?.id ?? lead?.share.id;
   const talking = verdict || bought ? undefined : lines.at(-1)?.who;
   const samples = seats.filter((seat) => seat.isSample).map((seat) => seat.name);
 
@@ -162,14 +145,14 @@ function Stage({ me, progress, stands }: { me: string; progress: Progress; stand
   const dollarsOf = ({ who, canSpend }: Seat) => {
     if (bought) return bought.parts.find((part) => part.who === who)?.amount ?? 0;
     const decision = decisions.find((d) => d.who === who);
-    if (decision && leading) return decision.amounts[leading] ?? 0;
+    if (decision && first) return decision.amounts[first] ?? 0;
     return stands.get(who)?.upTo || canSpend;
   };
   const isSettled = Boolean(bought || verdict);
   const groups = seats.map((seat) => ({
     count: headsOf(seat),
     isMe: seat.who === me,
-    isIn: isSettled ? dollarsOf(seat) > 0 : Boolean(leading) && stands.get(seat.who)?.backs?.id === leading,
+    isIn: isSettled ? dollarsOf(seat) > 0 : Boolean(first) && stands.get(seat.who)?.backs?.id === first,
     isTalking: speaking.has(seat.who) || talking === seat.who,
     country: shortCountry(seat.place.country),
     title: [seat.work.charAt(0).toUpperCase() + seat.work.slice(1), shortCountry(seat.place.country)].filter(Boolean).join(" in "),
@@ -189,14 +172,20 @@ function Stage({ me, progress, stands }: { me: string; progress: Progress; stand
     };
   });
   const mine = seats.find((seat) => seat.who === me);
+  // What the agents brought up comes by as often as all the rest together.
+  const raised = new Set(lines.flatMap(({ backs }) => (backs ? [backs.id] : [])));
+  const [ours, others] = [market.filter(({ id }) => raised.has(id)), market.filter(({ id }) => !raised.has(id))];
+  const racing = decisions.length > 0 && ours.length > 1 ? [ours] : [ours, others].filter((list) => list.length > 0);
 
   return (
     <>
       <Strings
         groups={groups}
         cards={cards}
-        sum={showUsd(bought?.total ?? verdict?.total ?? lead?.[1].dollars ?? 0)}
-        about={share?.name ?? lead?.[1].name ?? ""}
+        racing={isSettled || ending ? undefined : racing}
+        sum={showUsd(bought?.total ?? verdict?.total ?? 0)}
+        about={share?.name ?? ""}
+        onStop={onStop}
         mine={mine ? `You ${showUsd(dollarsOf(mine))}` : ""}
       />
       {samples.length > 0 && <small className="samples">Sample people: {samples.join(", ")}</small>}

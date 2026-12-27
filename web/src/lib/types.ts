@@ -83,7 +83,17 @@ export type Line = {
 };
 
 /** How one agent decided, once the talking was over. */
-export type Decision = { who: string; name: string; amounts: Record<string, number>; why: string };
+export type Decision = {
+  who: string;
+  name: string;
+  /** The share it wants most. Older meetings have none. */
+  vote?: string;
+  /** How many people it speaks for. */
+  heads?: number;
+  /** What goes into each share it can live with, if that one wins. */
+  amounts: Record<string, number>;
+  why: string;
+};
 
 export type Bought = {
   share: Share;
@@ -112,9 +122,7 @@ export type Minutes = {
   seats: Seat[];
   lines: Line[];
   decisions: Decision[];
-  /** What the person who clocked out said to the verdict, if they were asked. */
-  answer?: { who: string; isIn: boolean };
-  /** The share most dollars were for, or why there is none. */
+  /** The share most people wanted, or why there is none. */
   outcome: { share: Share; price: number } | { nothing: string };
 };
 
@@ -126,32 +134,28 @@ export type MeetingView = {
 };
 
 export type Step =
-  | { type: "seated"; meeting: string; seats: Seat[]; minimum: number }
+  | { type: "seated"; meeting: string; seats: Seat[]; minimum: number; market: Quote[] }
   /** Tipped, but not at a table tonight. */
   | { type: "absent"; people: { name: string; why: "limits" | "alone" }[] }
   | { type: "speaking"; who: string }
-  | { type: "said"; line: Line }
+  /** With the price of the share it backs, if there is one. */
+  | { type: "said"; line: Line; price?: number }
   /** The AI failed this agent, so its turn passes. */
   | { type: "silent"; who: string }
   | { type: "deciding" }
   | { type: "decided"; decisions: Decision[] }
-  /** The talk is over, and nothing is bought until this person says yes. */
-  | { type: "verdict"; verdict: Verdict }
-  | { type: "buying"; share: Share }
+  /** The share with the most people behind it is being bought. */
+  | { type: "buying"; verdict: Verdict }
   | { type: "bought"; bought: Bought }
   | { type: "nothing"; reason: string }
   | { type: "told"; who: string }
   | { type: "stopped"; reason: string };
 
-export type Verdict = {
-  share: Share;
-  price: number;
-  total: number;
-  /** What the person's own agent would put in. */
-  mine: number;
-  /** The whole meeting, locked by the server until the answer comes. */
-  held: string;
-};
+/** `people` of all those who came wanted this share most. */
+export type Verdict = { share: Share; total: number; people: number; all: number };
+
+/** A share with the price of one, in dollars. */
+export type Quote = { id: string; name: string; price: number };
 
 export type StreetView = {
   /** How far Stellar had come when this was read. */

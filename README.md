@@ -21,8 +21,8 @@ worker decides how far their agent may go to meet others.
 **Try it:** https://seabe-psi.vercel.app. Create your tipping account: what you do, where you work
 and what you're investing for. You get a code and a link for your clients. They open it and pay by
 card, with no account, app or wallet. A countdown runs to the end of your shift. Tip yourself, then
-wait for it or press "Clock out now". You watch the agents meet, and hear the verdict: say yes, or
-keep your money out. Press your balance to see the tips behind it, by job.
+wait for it or press "Clock out now". You watch the agents meet, and your
+tips go into the share most people want that day. Press your balance to see the tips behind it, by job.
 
 While few real people have tips to pool, sample groups take the other seats. One agent speaks for
 each group. Their head counts, and the numbers marked "demo number" on your page, are made up.
@@ -97,12 +97,13 @@ may be spent. See [`meeting.ts`](web/src/lib/meeting.ts) and [`agent.ts`](web/sr
    prepares alone: what the broker sells, how a share did over the years, and the news. Nobody
    hears the others yet, so that the first voice doesn't set the tone for all.
 2. **Brainstorm.** They go around the table, up to three times, and stop when all agree or nobody moves.
-3. **Decision.** All decide at the same moment, without seeing each other's answer. The share with
-   the most dollars wins, if it reaches the broker's smallest order of $5.
-4. **Verdict.** Whoever just clocked out is asked before anything is bought. A no takes only their
-   own money out. Without an answer, nothing is bought.
-5. **Purchase**, signed by each agent that is in.
-6. **Report.** Each agent writes to its own person, in that person's language, and keeps a note for
+3. **Decision.** All decide at the same moment, without seeing each other's answer. The share most
+   people want wins, if the pool reaches the broker's smallest order of $5, and everyone who is in
+   puts their money into it. An agent that speaks for a group counts for everyone in it. Nobody is
+   asked again: the limits a worker signed are their yes. An agent can still keep its person's
+   money out, or out of a share that person refuses to own.
+4. **Purchase**, signed by each agent that is in.
+5. **Report.** Each agent writes to its own person, in that person's language, and keeps a note for
    the next evening. The code writes the first line of every letter, with what happened to the
    money.
 

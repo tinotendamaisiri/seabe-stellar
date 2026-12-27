@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { act, call, heldHere, logOut, newKeys, proofFor, rememberAccount } from "@/lib/device";
 import { nextShift } from "@/lib/clock";
 import { LIVELY } from "@/lib/tables";
-import type { AccountView, Person, Verdict } from "@/lib/types";
+import type { AccountView, Person } from "@/lib/types";
 import { Around } from "./Around";
 import { Balance } from "./Balance";
 import { Countdown } from "./Countdown";
@@ -49,16 +49,6 @@ export function Account({ address, site }: { address: string; site: string | nul
   }, [address, refresh]);
   usePayments(view && [address], view?.ledger, refresh);
 
-  const day = useCallback(
-    (method: string, body: unknown) =>
-      fetch(`/api/accounts/${address}/day`, {
-        method,
-        headers: { "content-type": "application/json", ...proofFor(address) },
-        body: JSON.stringify(body),
-      }),
-    [address],
-  );
-
   const clockOut = useCallback(
     (job: string) => {
       setOut(true);
@@ -69,18 +59,18 @@ export function Account({ address, site }: { address: string; site: string | nul
         const now = await look();
         setView(now);
         if (now.me.tips > 0 && now.company.length < LIVELY) await bringSamples(now, job);
-        await play(await day("POST", { job }));
+        await play(
+          await fetch(`/api/accounts/${address}/day`, {
+            method: "POST",
+            headers: { "content-type": "application/json", ...proofFor(address) },
+            body: JSON.stringify({ job }),
+          }),
+        );
         await refresh();
       });
     },
-    [run, clear, look, play, day, refresh],
+    [address, run, clear, look, play, refresh],
   );
-
-  const answer = ({ held }: Verdict, isIn: boolean) =>
-    run("Settling…", async () => {
-      await play(await day("PUT", { held, isIn }));
-      await refresh();
-    });
 
   function signOut() {
     logOut();
@@ -119,7 +109,6 @@ export function Account({ address, site }: { address: string; site: string | nul
       <Scene
         me={address}
         progress={progress ?? EMPTY}
-        onAnswer={answer}
         onLeave={() => setOut(false)}
         isBusy={busy !== null}
         error={error}

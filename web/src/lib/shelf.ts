@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
-import { pastOf, type Past, yahooName } from "./market";
-import type { Share } from "./types";
+import { busiest, pastOf, type Past, yahooName } from "./market";
+import type { Quote, Share } from "./types";
 
 /**
  * What the broker can sell: whatever exists as a real tokenized share. xStocks
@@ -104,6 +104,17 @@ export async function latestPrice(id: string): Promise<Price | null> {
   if (quote) return { price: quote };
   const past = await pastOf(found.yahoo, found.name);
   return past && { price: past.price, closedSince: past.day };
+}
+
+/** What people trade most today and the broker sells too, for everyone to see while the agents think. */
+export async function tradedToday(): Promise<Quote[]> {
+  const [list, traded] = await Promise.all([world(), busiest()]);
+  return traded
+    .flatMap(({ symbol, price }) => {
+      const found = list.find(({ yahoo }) => yahoo === symbol);
+      return found ? [{ id: found.id, name: found.name, price }] : [];
+    })
+    .slice(0, 40);
 }
 
 const words = (text: string) =>

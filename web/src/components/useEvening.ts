@@ -6,6 +6,8 @@ import { follow, type Progress } from "./Meeting";
 /** How long a step stays before the next one, so that a person can read along. */
 function pause(step: Step): number {
   if (step.type === "said") return Math.min(6500, 1800 + step.line.text.length * 22);
+  // The companies slow down and stop on this one, and then there is something to read.
+  if (step.type === "buying") return 6000;
   return step.type === "decided" || step.type === "seated" ? 1200 : 0;
 }
 

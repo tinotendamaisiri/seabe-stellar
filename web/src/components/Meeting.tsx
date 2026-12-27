@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import deployment from "@/deployment.json";
 import { explorerContract } from "@/lib/explorer";
 import { showShares, showUsd } from "@/lib/money";
-import type { Bought, Decision, Line, MeetingView, Minutes, Seat, Step, Verdict } from "@/lib/types";
+import type { Bought, Decision, Line, MeetingView, Minutes, Quote, Seat, Step, Verdict } from "@/lib/types";
+import { leading } from "@/lib/tally";
 import { Table } from "./Table";
 
 /** A meeting as far as it has come. */
@@ -17,9 +18,10 @@ export type Progress = {
   speaking: Set<string>;
   isDeciding: boolean;
   decisions: Decision[];
-  /** What the person who clocked out is asked, until they answer. */
+  /** Shares with their price: the most traded ones, and all that came up at the table. */
+  market: Quote[];
+  /** What most people wanted, once that is known. */
   verdict?: Verdict;
-  isBuying: boolean;
   bought: Bought | null;
   /** Why nothing was bought, or why the meeting broke off. */
   ending: string;
@@ -33,7 +35,7 @@ export const blank = (id: string, seats: Seat[], minimum: number): Progress => (
   speaking: new Set(),
   isDeciding: false,
   decisions: [],
-  isBuying: false,
+  market: [],
   bought: null,
   ending: "",
 });
@@ -41,7 +43,7 @@ export const blank = (id: string, seats: Seat[], minimum: number): Progress => (
 /** Adds one step to the meetings of tonight. */
 export function follow(meetings: Progress[], step: Step): Progress[] {
   if (step.type === "seated") {
-    return [...meetings, blank(step.meeting, step.seats, step.minimum)];
+    return [...meetings, { ...blank(step.meeting, step.seats, step.minimum), market: step.market }];
   }
   const change = (next: Partial<Progress>) =>
     meetings.length > 0
@@ -64,7 +66,10 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
       return change({ speaking: without(step.who) });
     case "said": {
       const speaking = without(step.line.who);
-      return change({ speaking, lines: [...(now?.lines ?? []), step.line] });
+      const { line, price } = step;
+      const others = (now?.market ?? []).filter(({ id }) => id !== line.backs?.id);
+      const market = line.backs && price ? [{ ...line.backs, price }, ...others] : now?.market;
+      return change({ speaking, lines: [...(now?.lines ?? []), line], ...(market && { market }) });
     }
     case "deciding":
       return change({ isDeciding: true });
@@ -76,10 +81,8 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
       return change({ ending: step.reason });
     case "stopped":
       return change({ ending: step.reason, speaking: new Set(), isDeciding: false });
-    case "verdict":
-      return change({ verdict: step.verdict });
     case "buying":
-      return change({ isBuying: true });
+      return change({ verdict: step.verdict });
     case "told":
       return meetings;
   }
@@ -97,25 +100,13 @@ export function fromMinutes({ id, minutes, bought }: MeetingView): Progress {
   };
 }
 
-/** The share with the most promised dollars, going by what each agent said last. */
-function leading(lines: Line[]) {
-  const last = new Map(lines.map((line) => [line.who, line]));
-  const pools = new Map<string, { name: string; total: number }>();
-  for (const { backs, upTo } of last.values()) {
-    if (!backs) continue;
-    const pool = pools.get(backs.id) ?? { name: backs.name, total: 0 };
-    pools.set(backs.id, { ...pool, total: pool.total + upTo });
-  }
-  return [...pools.values()].sort((a, b) => b.total - a.total)[0];
-}
-
 export function Meeting({ progress, record }: { progress: Progress; record?: MeetingView }) {
   const { seats, lines, speaking, isDeciding, decisions, bought, ending, minimum } = progress;
   if (seats.length === 0) return <p className="ending">{ending}</p>;
   const samples = new Set(seats.filter((s) => s.isSample).map((s) => s.who));
-  const lead = leading(lines);
-  const total = bought?.total ?? (ending ? 0 : (lead?.total ?? 0));
-  const about = bought?.share.name ?? (ending ? "Nothing bought" : lead?.name);
+  const lead = leading(seats, lines);
+  const total = bought?.total ?? (ending ? 0 : (lead?.dollars ?? 0));
+  const about = bought?.share.name ?? (ending ? "Nothing bought" : lead?.share.name);
   const isIn = bought ? new Set(bought.parts.map((p) => p.who)) : undefined;
 
   return (

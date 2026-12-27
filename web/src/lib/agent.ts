@@ -88,7 +88,7 @@ ${
 ${diary.notes.map((note) => `- ${note}`).join("\n") || "- This is your first meeting."}
 </your_notes_from_earlier_evenings>
 
-How an evening works. People who live on tips are too small to buy shares alone: the broker takes no order under ${showUsd(table.minimum)}. So their agents meet when the day ends, talk about which one share to buy, and pool the tips. You always buy a fraction: $2 buys $2 worth of a share, whatever one whole share costs. Only one share is bought tonight, the one with the most dollars behind it. Once its pool reaches ${showUsd(table.minimum)}, the order goes through for certain. Everyone owns exactly what their own money bought and can sell it any day the broker has a price, for no fee. If the pool misses ${showUsd(table.minimum)}, nothing is taken from anyone, so an offer costs nothing until enough others join. Any agent can keep its person's money out.
+How an evening works. People who live on tips are too small to buy shares alone: the broker takes no order under ${showUsd(table.minimum)}. So their agents meet when the day ends, talk about which one share to buy, and pool the tips. You always buy a fraction: $2 buys $2 worth of a share, whatever one whole share costs. Only one share is bought tonight: the one most people want. An agent that speaks for a group counts for everyone in it. All who are in put their money into that one share, also those who hoped for another. Once the pool reaches ${showUsd(table.minimum)}, the order goes through for certain. Everyone owns exactly what their own money bought and can sell it any day the broker has a price, for no fee. If the pool misses ${showUsd(table.minimum)}, nothing is taken from anyone, so an offer costs nothing until enough others join. Any agent can keep its person's money out.
 
 How you behave:
 - Judge every idea by what ${worker.name} wants. Whether they need the money soon, what they fear and what they refuse matter more than being agreeable.
@@ -222,38 +222,44 @@ export async function decide(
   choices: Share[],
 ): Promise<Decision> {
   const { worker } = brief;
+  const ids = choices.map((s) => s.id);
   const question = {
     model: worker.model,
     schema: z.object({
       why: z
         .string()
         .describe("One short sentence for the table, on why you put money in or stay out. No amounts."),
-      amounts: z.array(
-        z.object({ id: z.enum(choices.map((s) => s.id)), dollars: z.number().describe("0 to stay out of this one.") }),
-      ),
+      vote: z.enum(ids).describe("The id of the share your person would want most."),
+      dollars: z
+        .number()
+        .describe("What you put into the share that wins, whichever it is. 0 to keep all the money out."),
+      refuses: z
+        .array(z.enum(ids))
+        .describe("Shares your person refuses to own at all. Usually empty: liking another one more is no reason."),
     }),
     system: character(brief, table, "the table"),
     prompt:
       `<said>\n${transcript(lines)}\n</said>\n\nThe talk is over. These shares were on the table:\n` +
       `${choices.map((s) => `- ${s.name} [${s.id}]`).join("\n")}\n\n` +
-      "For every one of them, write how many dollars you put in if that one is bought. Only one is bought: " +
-      `the one with the most dollars, if that is at least ${showUsd(table.minimum)}. So you can put ` +
-      "money on more than one, and only one will be taken. Write 0 wherever you would rather keep " +
-      `${worker.name}'s money. This signs for ${worker.name}, so it must be right for them.`,
+      `Vote for the one ${worker.name} would want most. The share with the most people behind it is ` +
+      `bought, if the pool reaches ${showUsd(table.minimum)}, and your dollars go into it even if you ` +
+      "voted for another. If your person refuses to own one of them, name it, and none of their money " +
+      `goes there. This signs for ${worker.name}, so it must be right for them.`,
   };
   let { value } = await ask(question);
   const stand = lines.findLast((line) => line.who === worker.address);
-  if (stand?.backs && stand.upTo > 0 && value.amounts.every(({ dollars }) => dollars <= 0)) {
+  if (stand?.backs && stand.upTo > 0 && value.dollars <= 0) {
     // It may have changed its mind, or slipped. Someone's money hangs on it, so it is asked again.
     const check =
       `\n\nA moment ago you were for ${stand.backs.name} with up to ${showUsd(stand.upTo)}, and now you ` +
-      "wrote 0 for everything. If you mean to stay out, write 0 again. If not, write the dollars.";
+      "wrote 0. If you mean to stay out, write 0 again. If not, write the dollars.";
     ({ value } = await ask({ ...question, prompt: question.prompt + check }));
   }
   return {
     who: worker.address,
     name: worker.name,
-    amounts: Object.fromEntries(value.amounts.map(({ id, dollars }) => [id, dollars])),
+    vote: value.vote,
+    amounts: Object.fromEntries(ids.filter((id) => !value.refuses.includes(id)).map((id) => [id, value.dollars])),
     why: value.why.trim(),
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   arrange,
   drawLots,
@@ -16,11 +16,12 @@ import {
   swing,
   whoIsAt,
 } from "@/lib/strings";
+import { Pool } from "./Pool";
 
 /** What someone reads who points at a person. */
 export type Card = { name: string; money: string; wants: string; isSample: boolean };
 
-type Props = { groups: Group[]; cards: Card[]; sum: string; about: string; mine: string };
+type Props = ComponentProps<typeof Pool> & { groups: Group[]; cards: Card[]; mine: string };
 
 /** Seconds until all strings are wound. */
 const WINDING = 2.4;
@@ -28,7 +29,7 @@ const WINDING = 2.4;
 const NEAR = { mouse: 12, touch: 24 };
 
 /** Everyone at the meeting scattered around the pool, each on a loose string of their own. */
-export function Strings({ groups, cards, sum, about, mine }: Props) {
+export function Strings({ groups, cards, racing, sum, about, onStop, mine }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picture = useRef<Picture>(null);
@@ -103,7 +104,7 @@ export function Strings({ groups, cards, sum, about, mine }: Props) {
       className="strings"
       ref={box}
       role="img"
-      aria-label={`${count} people around a pool of ${sum}`}
+      aria-label={racing ? `${count} people around a pool` : `${count} people around a pool of ${sum}`}
       onPointerDown={reach}
       onPointerMove={reach}
       onPointerUp={(event) => event.pointerType !== "mouse" && letGo(event)}
@@ -111,10 +112,7 @@ export function Strings({ groups, cards, sum, about, mine }: Props) {
       onPointerCancel={letGo}
     >
       <canvas ref={canvas} />
-      <p className="pool">
-        <strong>{sum}</strong>
-        <span style={{ fontSize: `${Math.min(3.4, 40 / Math.max(1, about.length))}cqmin` }}>{about}</span>
-      </p>
+      <Pool racing={racing} sum={sum} about={about} onStop={onStop} />
       <p className="mine">{mine}</p>
       {card && <PersonCard card={card} at={person.at} size={picture.current!} />}
     </div>

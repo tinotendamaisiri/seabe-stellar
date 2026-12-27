@@ -136,6 +136,19 @@ export async function pastOf(symbol: string, name: string): Promise<Past | null>
   return chart.result ? readPast(chart.result[0], name, rates, Date.now()) : null;
 }
 
+/** The shares that changed hands most on the last trading day, largest companies first. */
+export async function busiest(): Promise<{ symbol: string; price: number }[]> {
+  type Found = { symbol: string; regularMarketPrice?: number; marketCap?: number; currency?: string };
+  type Reply = { finance: { result: { quotes: Found[] }[] | null } };
+  const list = "/v1/finance/screener/predefined/saved?scrIds=most_actives&count=200";
+  const { finance } = await get<Reply>(list, 1800);
+  return (finance.result?.[0]?.quotes ?? [])
+    .sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0))
+    .flatMap(({ symbol, regularMarketPrice: price, currency }) =>
+      price && currency === "USD" ? [{ symbol, price }] : [],
+    );
+}
+
 export type Headline = { title: string; publisher: string; day: string; url: string };
 
 /** The newest headlines about a company or a subject. */

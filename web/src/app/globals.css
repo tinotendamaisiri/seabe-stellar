@@ -269,7 +269,7 @@ body:has(.scene) .nav img { filter: invert(1); }
 .strings p { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 .strings .pool { top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 0.6cqmin; line-height: 1.1; }
 .strings .pool strong { font: 500 7.2cqmin/1 var(--display); letter-spacing: -0.03em; color: var(--white); font-variant-numeric: tabular-nums; }
-.strings .pool span { font-weight: 600; color: var(--yellow); }
+.strings .pool span { max-width: 25cqmin; white-space: normal; text-wrap: balance; text-align: center; font-weight: 600; color: var(--yellow); }
 .strings .mine { top: calc(94% + 22px); font-weight: 600; color: var(--yellow); }
 /* A finger may bend the strings sideways and still scroll the page. */
 .strings { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }

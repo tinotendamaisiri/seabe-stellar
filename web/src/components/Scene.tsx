@@ -100,7 +100,10 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
 function titleOf({ seats, speaking, lines, decisions, isDeciding, verdict, bought, ending }: Progress, me: string) {
   if (bought) return bought.parts.some((part) => part.who === me) ? "Done. It’s yours." : "Your money stays with you.";
   if (ending) return ending;
-  if (verdict) return `The verdict: ${verdict.share.name}`;
+  if (verdict) {
+    // "0-3 Month" must not break at its hyphen.
+    return `The verdict: ${verdict.share.name.replaceAll("-", "\u2011")}`;
+  }
   if (isDeciding || decisions.length > 0) return "Time to choose";
   if (lines.length > 0) return "The agents are brainstorming";
   if (speaking.size > 0) return "The agents are doing their homework";

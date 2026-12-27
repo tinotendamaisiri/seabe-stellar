@@ -55,7 +55,7 @@ export function Pool({ racing, sum, about, onStop }: Props) {
   return (
     <p className="pool">
       <strong>{number}</strong>
-      <span style={{ fontSize: `${Math.min(3.4, 40 / Math.max(1, name.length))}cqmin` }}>{name}</span>
+      <span style={{ fontSize: `${Math.min(3.4, Math.max(2.6, 40 / Math.max(1, name.length)))}cqmin` }}>{name}</span>
     </p>
   );
 }

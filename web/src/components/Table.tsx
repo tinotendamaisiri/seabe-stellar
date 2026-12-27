@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 type Seat = { who: string; name: string };
 type Props = {
   seats: Seat[];
@@ -11,9 +13,9 @@ type Props = {
   fill: number;
 };
 
-const SIZE = 400;
+const SIZE = 440;
 const CENTER = SIZE / 2;
-const RING = 140;
+const RING = 160;
 const PLATE = 92;
 
 const initials = (name: string) =>
@@ -24,36 +26,47 @@ const initials = (name: string) =>
     .join("")
     .toUpperCase();
 
-/** The meeting seen from above. The white pool in the middle fills with tips. */
+/** The meeting seen from above. The pool in the middle fills with tips. */
 export function Table({ seats, speaking, isIn, middle, fill }: Props) {
+  const id = useId();
   const level = PLATE * 2 * Math.min(1, Math.max(0, fill));
   return (
     <svg className="table" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="The agents’ table">
-      <clipPath id="plate">
+      <clipPath id={`${id}plate`}>
         <circle cx={CENTER} cy={CENTER} r={PLATE} />
       </clipPath>
+      <clipPath id={`${id}pool`}>
+        <rect x={0} width={SIZE} y={CENTER + PLATE - level} height={level} />
+      </clipPath>
+      <image className="halo" href="/ring-a.webp" x={CENTER - 126} y={CENTER - 126} width={252} height={252} />
       <circle className="plate" cx={CENTER} cy={CENTER} r={PLATE} />
       <rect
         className="pool"
-        clipPath="url(#plate)"
+        clipPath={`url(#${id}plate)`}
         x={CENTER - PLATE}
         width={PLATE * 2}
         y={CENTER + PLATE - level}
         height={level}
       />
-      {middle.map((line, i) => (
-        <text
-          key={line}
-          className={i === 0 ? "sum" : "about"}
-          x={CENTER}
-          y={CENTER + (i - (middle.length - 1) / 2) * 24}
-          textAnchor="middle"
-          dominantBaseline="central"
-          // A long name gets smaller letters, so that it stays on the plate.
-          style={line.length > 18 ? { fontSize: Math.max(9, 280 / line.length) } : undefined}
-        >
-          {line}
-        </text>
+      {/* Written twice, so that it reads both on the dark plate and on the pool. */}
+      {["", "over"].map((over) => (
+        <g key={over} clipPath={over ? `url(#${id}pool)` : undefined}>
+          {middle.map((line, i) => (
+            <text
+              key={line}
+              className={`${i === 0 ? "sum" : "about"} ${over}`}
+              x={CENTER}
+              y={CENTER + (i - (middle.length - 1) / 2) * 28}
+              textAnchor="middle"
+              dominantBaseline="central"
+              aria-hidden={over !== ""}
+              // A long name gets smaller letters, so that it stays on the plate.
+              style={line.length > 22 ? { fontSize: Math.max(8, 280 / line.length) } : undefined}
+            >
+              {line}
+            </text>
+          ))}
+        </g>
       ))}
       {seats.map(({ who, name }, i) => {
         const angle = (i / seats.length) * 2 * Math.PI - Math.PI / 2;

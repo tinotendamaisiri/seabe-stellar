@@ -18,8 +18,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "@fontsource-variable/figtree": "^6.0.0",
-    "@fontsource-variable/gabarito": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/outfit": "^6.0.0",
     "@stellar/stellar-sdk": "^17.5.0",
     "@vercel/oidc": "^6.0.8",
     "next": "^16.5.3",

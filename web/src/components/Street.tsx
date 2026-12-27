@@ -87,7 +87,10 @@ export function Street({ id }: { id: string }) {
     <>
       <section className="day">
         <div className="head">
-          <h1>{placesOf(street) || "An empty street"}</h1>
+          <h1>
+            {placesOf(street) || "An empty street"}{" "}
+            <span className="soft">{workers.length > 0 && `${workers.length} at work`}</span>
+          </h1>
           <div className="row">
             <button className="plain" onClick={() => setAdding(!isAdding)} aria-expanded={isAdding}>
               Add someone

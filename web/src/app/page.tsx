@@ -1,27 +1,72 @@
+import { Reach } from "@/components/Reach";
 import { Start } from "@/components/Start";
-import { Table } from "@/components/Table";
 
-const EXAMPLE = [
-  { who: "1", name: "Pump 4" },
-  { who: "2", name: "Table 9" },
-  { who: "3", name: "Fruit stall" },
-  { who: "4", name: "Car wash" },
-  { who: "5", name: "Counter" },
-];
+const PEOPLE = ["Petrol attendants", "Waiters", "Barbers", "Market vendors", "Drivers", "Cleaners"];
 
 export default function Home() {
   return (
     <div className="home">
-      <section>
-        <h1>One tip can’t buy a share. A whole street of tips can.</h1>
-        <p className="lead">
-          Clients tip you as they always do, and the money is yours right away. When the day ends,
-          your agent sits down with the agents of others who live on tips. They argue about which
-          share to buy, and put the small tips together. You own exactly what your tips bought.
-        </p>
+      <Reach />
+      <section className="hero">
+        <h1>
+          <span className="line">One tip can’t buy a share.</span> <span className="soft">A whole street</span> can.
+        </h1>
+        <div className="bottom">
+          <div>
+            <small>For people who live on tips</small>
+            <p className="say">
+              Your agent meets the agents of others when the day ends. They pick one share and buy
+              it together.
+            </p>
+          </div>
+          <div className="chips">
+            <a className="chip dark" href="#try">Fill a street</a>
+            <a className="chip" href="#how">How it works</a>
+          </div>
+        </div>
+      </section>
+
+      <section className="how" id="how">
+        <div>
+          <h2>An agent that works only for you</h2>
+          <p className="lead">
+            It knows what you need the money for, what you fear and what you refuse. It argues with
+            the others for you.
+          </p>
+        </div>
+        <div className="right">
+          <small>01 / While you work</small>
+          <h3>Tipped. Paid. Yours.</h3>
+          <p>
+            Clients scan your code or use the card machine. The money lands in your own account,
+            and no agent is involved.
+          </p>
+        </div>
+        <div className="low">
+          <small>Who holds the money</small>
+          <p>
+            Nobody but you. You sign how much your agent may spend in a day, and a contract on
+            Stellar keeps it to that. An agent can always keep your money out.
+          </p>
+        </div>
+        <div className="right low">
+          <small>02 / When the day ends</small>
+          <h3>Meet. Argue. Buy.</h3>
+          <p>
+            The agents look up companies, disagree and vote. You own exactly the part your tips
+            bought, and you can sell it alone.
+          </p>
+        </div>
+        <ul className="people">
+          {PEOPLE.map((who) => (
+            <li key={who}>{who}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="try" id="try">
         <Start />
       </section>
-      <Table seats={EXAMPLE} middle={["$9", "in small tips"]} fill={0.8} />
     </div>
   );
 }

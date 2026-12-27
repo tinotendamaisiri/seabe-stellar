@@ -86,7 +86,7 @@ may be spent. See [`meeting.ts`](web/src/lib/meeting.ts) and [`agent.ts`](web/sr
    personal. At the table that note is all it has, so it can't let private words slip. Then it
    prepares alone: what the broker sells, how a share did over the years, and the news. Nobody
    hears the others yet, so that the first voice doesn't set the tone for all.
-2. **Talk.** They go around the table, up to three times, and stop when all agree or nobody moves.
+2. **Brainstorm.** They go around the table, up to three times, and stop when all agree or nobody moves.
 3. **Decision.** All decide at the same moment, without seeing each other's answer. The share with
    the most dollars wins, if it reaches the broker's smallest order of $5.
 4. **Purchase**, signed by each agent that is in.

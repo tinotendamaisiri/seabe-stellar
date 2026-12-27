@@ -17,19 +17,15 @@ export function Investments({ me, onChange }: { me: WorkerView; onChange: () => 
     });
 
   return (
-    <section className="panel owned">
-      <h2>Your investments</h2>
+    <section className="owned">
+      <h3>Your investments</h3>
       {holdings.length === 0 && <p>Nothing yet. What your agent buys for you shows up here.</p>}
       <ul>
         {holdings.map(({ share, shares, paid, worth }) => (
           <li key={share.id}>
-            <div>
-              <h3>{share.name}</h3>
-              <small>
-                {showShares(shares)} shares, from {showUsd(paid)} in tips
-              </small>
-            </div>
+            <h4>{share.name}</h4>
             <p>{showUsd(worth ?? paid)}</p>
+            <small title={`${showShares(shares)} shares`}>From {showUsd(paid)} in tips</small>
             <button
               className="plain"
               disabled={busy !== null || worth === null}

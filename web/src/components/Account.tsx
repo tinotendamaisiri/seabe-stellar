@@ -12,6 +12,7 @@ import { Balance } from "./Balance";
 import { Countdown } from "./Countdown";
 import { Investments } from "./Investments";
 import { blank, fromMinutes, Meeting } from "./Meeting";
+import { MoneySide } from "./MoneySide";
 import { Scene } from "./Scene";
 import { Settings } from "./Settings";
 import { TipCode } from "./TipCode";
@@ -125,20 +126,18 @@ export function Account({ address }: { address: string }) {
   const { me, meetings, letters, shifts, zone, around } = view;
   return (
     <div className="account">
-      <header className="head">
-        <h1>{me.name}</h1>
-        <div className="row">
-          <button className="plain" onClick={() => setChanging(true)}>
-            Settings
-          </button>
-          <button className="plain" onClick={signOut}>
-            Sign out
-          </button>
-        </div>
+      <header className="corner">
+        <button className="plain" onClick={() => setChanging(true)}>
+          Settings
+        </button>
+        <button className="plain" onClick={signOut}>
+          Sign out
+        </button>
       </header>
 
-      <section className="panel money">
-        <Balance view={view} />
+      {/* Clients look at this part, so what someone has stays out of it. */}
+      <section className="panel front">
+        <h1>{me.name}</h1>
         <TipCode address={address} name={me.name} />
       </section>
 
@@ -154,21 +153,24 @@ export function Account({ address }: { address: string }) {
           {hasTips ? <Around around={around} /> : <p className="around">Your agent starts with your next tip.</p>}
           {failed && <p className="error" role="alert">{failed}</p>}
         </section>
-        <Investments me={me} onChange={refresh} />
-        {meetings.length > 0 && (
-          <section className="panel evenings">
-            <h2>Past evenings</h2>
-            {meetings.map((meeting) => (
-              <details key={meeting.id}>
-                <summary>{fromMinutes(meeting).title}</summary>
-                {letters.filter((letter) => letter.meeting === meeting.id).map(({ at, text }) => <p key={at}>{text}</p>)}
-                <div className="night talked">
-                  <Meeting progress={fromMinutes(meeting)} record={meeting} />
-                </div>
-              </details>
-            ))}
-          </section>
-        )}
+        <MoneySide>
+          <Balance view={view} />
+          <Investments me={me} onChange={refresh} />
+          {meetings.length > 0 && (
+            <section className="evenings">
+              <h2>Past evenings</h2>
+              {meetings.map((meeting) => (
+                <details key={meeting.id}>
+                  <summary>{fromMinutes(meeting).title}</summary>
+                  {letters.filter((letter) => letter.meeting === meeting.id).map(({ at, text }) => <p key={at}>{text}</p>)}
+                  <div className="night talked">
+                    <Meeting progress={fromMinutes(meeting)} record={meeting} />
+                  </div>
+                </details>
+              ))}
+            </section>
+          )}
+        </MoneySide>
       </div>
 
       {isChanging && (

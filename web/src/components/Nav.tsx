@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import deployment from "@/deployment.json";
 import { logOut } from "@/lib/device";
@@ -13,6 +13,7 @@ import { useMine } from "./useMine";
 export function Nav() {
   const [isOpen, setOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
   const mine = useMine();
   const close = () => setOpen(false);
 
@@ -31,9 +32,12 @@ export function Nav() {
       <button className="menu" aria-expanded={isOpen} aria-controls="menu" onClick={() => setOpen(!isOpen)}>
         <span aria-hidden="true">+</span> Menu
       </button>
-      <Link className="pill how-link" href="/#how" onClick={close}>
-        <span aria-hidden="true" /> How it works
-      </Link>
+      {/* On their own page, people have Settings and Sign out in that corner. */}
+      {!pathname.startsWith("/w/") && (
+        <Link className="pill how-link" href="/#how" onClick={close}>
+          <span aria-hidden="true" /> How it works
+        </Link>
+      )}
       {isOpen && (
         <nav className="sheet" id="menu" aria-label="Menu">
           <LogIn onClick={close} />

@@ -22,6 +22,7 @@ async function stripe(path: string, body?: Record<string, string>, onlyOnce?: st
     method: body ? "POST" : "GET",
     headers: {
       authorization: `Bearer ${key()}`,
+      "stripe-version": "2026-09-30.endive",
       ...(onlyOnce && { "idempotency-key": onlyOnce }),
     },
     body: body && new URLSearchParams(body),
@@ -47,7 +48,7 @@ export async function openPayment(
   const session = await stripe("", {
     mode: "payment",
     // Cards bring Apple Pay and Google Pay with them on devices that have those.
-    "payment_method_types[0]": "card",
+    "allowed_payment_method_types[0]": "card",
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][unit_amount]": String(Math.round(dollars * 100)),

@@ -102,8 +102,8 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .hands { position: fixed; z-index: 1; inset: 0; pointer-events: none; overflow: hidden; --close: 0; --leave: 0; }
 .hand { position: absolute; top: calc(58% - var(--close) * 8.5%); width: 46vw; }
 .hand img { display: block; width: 100%; height: auto; animation: float 7s ease-in-out infinite alternate; }
-.human { left: 0; transform: translate(calc(-7vw + var(--close) * 6vw - var(--leave) * 60vw), -30%); }
-.robot { right: 0; transform: translate(calc(7vw - var(--close) * 6vw + var(--leave) * 60vw), -39.5%); }
+.human { left: 0; transform: translate(calc(-7vw + var(--close) * 4.8vw - var(--leave) * 60vw), -30%); }
+.robot { right: 0; transform: translate(calc(7vw - var(--close) * 4.8vw + var(--leave) * 60vw), -39.5%); }
 .robot img { animation-name: float-back; }
 @keyframes float { to { transform: translate(1.6vw, 6px); } }
 @keyframes float-back { to { transform: translate(-1.6vw, -6px); } }

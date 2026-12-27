@@ -83,10 +83,6 @@ export function LogInForm() {
       <button disabled={busy !== null} onClick={() => run("Opening your account…", async () => enter(await logIn()))}>
         Use your face or fingerprint
       </button>
-      <p>
-        Account on another device? Open it there, go to <b>Settings</b>, press <b>Open on your phone</b> and
-        scan the code with this phone’s camera.
-      </p>
       <Link href="/#try">Create your account</Link>
       {status}
     </div>

@@ -61,7 +61,7 @@ export async function makePasskey(name: string): Promise<Keypair | null> {
 export async function readPasskey(): Promise<Keypair> {
   const key = window.PublicKeyCredential ? await ask().catch(() => null) : null;
   if (!key) {
-    throw new Error("This device has no login for Seabe yet. Scan a code from the device where your account is open.");
+    throw new Error("No Seabe account found on this device.");
   }
   return key;
 }

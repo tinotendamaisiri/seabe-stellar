@@ -126,7 +126,7 @@ const Turn = z.object({
     .string()
     .describe(
       "What your person is after, in at most eight words that finish the sentence 'They want …', " +
-        "such as 'something steady that pays every year'. Nothing personal.",
+        "such as 'something steady that pays every year'. Nothing personal, and no 'they' or 'their'.",
     ),
   up_to: z.number().describe("The most dollars you would put into it tonight."),
 });

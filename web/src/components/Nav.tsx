@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import deployment from "@/deployment.json";
 import { explorerContract } from "@/lib/explorer";
+import { LogIn } from "./LogIn";
 
 /** The bar that floats over every page. */
 export function Nav() {
@@ -19,16 +20,16 @@ export function Nav() {
         <span aria-hidden="true">+</span> Menu
       </button>
       <nav className="pill" aria-label="Main">
+        <LogIn />
         <Link href="/#how">How it works</Link>
-        <Link href="/#try">Try it</Link>
       </nav>
       <a className="pill proof-link" href={explorerContract(deployment.seabe)}>
         <span aria-hidden="true" /> Test network
       </a>
       {isOpen && (
         <nav className="sheet" id="menu" aria-label="Menu">
+          <LogIn onClick={close} />
           <Link href="/#how" onClick={close}>How it works</Link>
-          <Link href="/#try" onClick={close}>Create your tipping account</Link>
           <a href={explorerContract(deployment.seabe)}>The contract on Stellar</a>
           <p>Seabe runs on Stellar’s test network. The dollars and shares aren’t real.</p>
         </nav>

@@ -1,6 +1,7 @@
 import { Reach } from "@/components/Reach";
 import { CreateAccount } from "@/components/CreateAccount";
 import { JOBS } from "@/components/jobs";
+import { LogIn } from "@/components/LogIn";
 
 export default function Home() {
   return (
@@ -19,7 +20,7 @@ export default function Home() {
           </div>
           <div className="chips">
             <a className="chip dark" href="#try">Create your account</a>
-            <a className="chip" href="#how">How it works</a>
+            <LogIn className="chip" />
           </div>
         </div>
       </section>

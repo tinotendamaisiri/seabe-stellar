@@ -1,6 +1,6 @@
 import { Operation } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
-import { inTurn, send, submit, toSign, write } from "./chain";
+import { retrying, send, submit, toSign, write } from "./chain";
 import { dayName, save } from "./locker";
 import { toShares, usd } from "./money";
 import { server } from "./network";
@@ -107,7 +107,7 @@ async function remember(joined: Worker[]) {
 
 /** Gives each worker and their agent an account on Stellar, all in one go. */
 const openAccounts = (workers: string[]) =>
-  inTurn("sponsor", async () => {
+  retrying(async () => {
     const missing: string[] = [];
     for (const address of workers.flatMap((w) => [w, agentKey(w).publicKey()])) {
       const exists = await server.getAccount(address).then(
@@ -117,8 +117,8 @@ const openAccounts = (workers: string[]) =>
       if (!exists) missing.push(address);
     }
     if (missing.length === 0) return;
-    const open = (destination: string) =>
-      Operation.createAccount({ destination, startingBalance: "2" });
+    const open = (destination: string) => (source: string) =>
+      Operation.createAccount({ destination, startingBalance: "2", source });
     await send("sponsor", missing.map(open));
   });
 

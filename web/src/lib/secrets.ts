@@ -10,12 +10,16 @@ const keyed = (purpose: string, about: string): Buffer => {
 /** What a note is kept under. Outsiders can't tell what it is about. */
 export const noteKey = (kind: string, about: string): Buffer => keyed(`note:${kind}`, about);
 
+/** A Stellar key that only this server can work out, and always the same way. */
+export const derived = (purpose: string, about: string): Keypair =>
+  Keypair.fromRawEd25519Seed(keyed(purpose, about));
+
 /**
  * The key a worker's agent signs with. Each worker has another one, and the
  * contract lets it do nothing but agree to a purchase within that worker's
  * limits. The worker's own key never leaves their device.
  */
-export const agentKey = (worker: string): Keypair => Keypair.fromRawEd25519Seed(keyed("agent", worker));
+export const agentKey = (worker: string): Keypair => derived("agent", worker);
 
 /** Locks a value with AES, so whoever carries it can't read it or change it. */
 export function lock(value: unknown): Buffer {

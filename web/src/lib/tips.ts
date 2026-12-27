@@ -1,6 +1,6 @@
 import { Asset, Operation, scValToNative } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
-import { inTurn, send } from "./chain";
+import { retrying, send } from "./chain";
 import { cents, fromUsd } from "./money";
 import { server } from "./network";
 import { PER_REQUEST, transfersTo } from "./payments";
@@ -48,7 +48,8 @@ export async function tipByCard(workers: string[], dollars: number): Promise<str
   const each = Math.floor(total / workers.length);
   const payments = workers.map((destination, i) => {
     const amount = (i === 0 ? total - each * (workers.length - 1) : each) / 100;
-    return Operation.payment({ destination, asset, amount: amount.toFixed(2) });
+    return (source: string) =>
+      Operation.payment({ destination, asset, amount: amount.toFixed(2), source });
   });
-  return (await inTurn("sponsor", () => send("sponsor", payments))).hash;
+  return (await retrying(() => send("sponsor", payments))).hash;
 }

@@ -11,6 +11,7 @@ import {
 } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
 import { NETWORK, RPC_URL, server } from "./network";
+import { derived } from "./secrets";
 
 export type Limits = { agent: string; daily_max: bigint; keep: bigint };
 export type Config = { token: string; broker: string; min_order: bigint; max_price_age: bigint };
@@ -39,11 +40,10 @@ export class Refusal extends Error {
 }
 
 /**
- * Our own accounts. Each sends its transactions one at a time, so what can
- * happen side by side is spread over them.
- * - sponsor: opens accounts, pays fees and stands in for the client's card.
+ * Our own accounts.
+ * - sponsor: opens accounts and stands in for the client's card.
  * - broker: reports prices.
- * - agent: carries the agents' signed deals and the locked notes.
+ * - agent: hands in the agents' signed deals and keeps the locked notes.
  */
 export type Role = "sponsor" | "broker" | "agent";
 
@@ -53,6 +53,9 @@ export function keyFor(role: Role): Keypair {
   if (!secret) throw new Error(`${name} is not set`);
   return Keypair.fromSecret(secret);
 }
+
+/** An operation, once it is known which of our accounts it is for. */
+type Approved = (source: string) => xdr.Operation;
 
 type Args = Record<string, unknown>;
 type Method = (args?: Args) => Promise<contract.AssembledTransaction<unknown>>;
@@ -101,49 +104,71 @@ export async function read<T>(contractId: string, method: string, args: Args = {
   return unwrap((await simulate(contractId, method, args)).result) as T;
 }
 
-const queues = new Map<Role, Promise<unknown>>();
-
 /**
- * An account's transactions are numbered in order, and two sent at once take
- * the same number. So each waits for the last, and a clash with another server
- * that uses the same key is tried again.
+ * A Stellar account numbers its transactions in order, so two sent at once from
+ * the same account clash, and many servers run at the same time. That is why
+ * our accounts only approve what happens, while each transaction is sent and
+ * paid for by one of many couriers, which hold nothing but test lumens.
  */
-export function inTurn<T>(role: Role, run: () => Promise<T>): Promise<T> {
-  const attempt = async (): Promise<T> => {
-    for (let tries = 1; ; tries++) {
-      try {
-        return await run();
-      } catch (error) {
-        const clash = /badSeq|TRY_AGAIN/i.test(String((error as Error).message));
-        if (!clash || tries === 4) throw error;
-        await new Promise((r) => setTimeout(r, 1500 * tries * (0.5 + Math.random())));
-      }
-    }
-  };
-  const turn = (queues.get(role) ?? Promise.resolve()).then(attempt);
-  queues.set(role, turn.catch(() => {}));
-  return turn;
+const COURIERS = 40;
+const busy = new Set<number>();
+
+async function withCourier<T>(run: (courier: Keypair) => Promise<T>): Promise<T> {
+  const free = Array.from({ length: COURIERS }, (_, i) => i).filter((i) => !busy.has(i));
+  const chosen = free[Math.floor(Math.random() * free.length)];
+  if (chosen === undefined) throw new Error("TRY_AGAIN: every courier is on the road");
+  busy.add(chosen);
+  try {
+    return await run(derived("courier", String(chosen)));
+  } finally {
+    busy.delete(chosen);
+  }
 }
 
-/** Sends operations from one of our accounts and waits until they are final. */
-export async function send(role: Role, operations: xdr.Operation[], isContractCall = false) {
-  const key = keyFor(role);
-  const builder = new TransactionBuilder(await server.getAccount(key.publicKey()), {
-    fee: BASE_FEE,
-    networkPassphrase: NETWORK,
-  }).setTimeout(60);
-  for (const operation of operations) builder.addOperation(operation);
-  const built = builder.build();
-  const tx = isContractCall ? await server.prepareTransaction(built) : built;
-  tx.sign(key);
-  const sent = await server.sendTransaction(tx);
-  if (sent.status !== "PENDING") {
-    throw new Error(`${sent.status} ${sent.errorResult?.result.type ?? ""} ${sent.hash}`);
+/** The courier's account, opened by the test network's own faucet the first time. */
+async function accountOf(courier: Keypair) {
+  const address = courier.publicKey();
+  try {
+    return await server.getAccount(address);
+  } catch {
+    await fetch(`https://friendbot.stellar.org?addr=${address}`);
+    return server.getAccount(address);
   }
-  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
-  if (done.status !== "SUCCESS") throw new Error(`Transaction ${sent.hash} ended as ${done.status}`);
-  return { hash: sent.hash, value: done.returnValue };
 }
+
+/** Tries again when another server happened to pick the same courier. */
+export async function retrying<T>(run: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await run();
+    } catch (error) {
+      const clash = /badSeq|TRY_AGAIN/i.test(String((error as Error).message));
+      if (!clash || tries === 6) throw error;
+      await new Promise((r) => setTimeout(r, 1500 * (0.5 + Math.random())));
+    }
+  }
+}
+
+/** Sends operations that one of our accounts approves, and waits until they are final. */
+export const send = (role: Role, operations: Approved[], isContractCall = false) =>
+  withCourier(async (courier) => {
+    const key = keyFor(role);
+    const builder = new TransactionBuilder(await accountOf(courier), {
+      fee: BASE_FEE,
+      networkPassphrase: NETWORK,
+    }).setTimeout(60);
+    for (const operation of operations) builder.addOperation(operation(key.publicKey()));
+    const built = builder.build();
+    const tx = isContractCall ? await server.prepareTransaction(built) : built;
+    tx.sign(courier, key);
+    const sent = await server.sendTransaction(tx);
+    if (sent.status !== "PENDING") {
+      throw new Error(`${sent.status} ${sent.errorResult?.result.type ?? ""} ${sent.hash}`);
+    }
+    const done = await server.pollTransaction(sent.hash, { attempts: 30 });
+    if (done.status !== "SUCCESS") throw new Error(`Transaction ${sent.hash} ended as ${done.status}`);
+    return { hash: sent.hash, value: done.returnValue };
+  });
 
 /** The call and what everyone in it has to sign, before anyone has. */
 async function unsigned(role: Role, contractId: string, method: string, args: Args) {
@@ -178,7 +203,7 @@ export function write(
   args: Args,
   signers: Keypair[] = [],
 ): Promise<{ hash: string; value?: xdr.ScVal }> {
-  return inTurn(role, async () => {
+  return retrying(async () => {
     const { func, entries } = await unsigned(role, contractId, method, args);
     const until = (await server.getLatestLedger()).sequence + VALID_LEDGERS;
     const auth = await Promise.all(
@@ -190,7 +215,7 @@ export function write(
         return authorizeEntry(entry, signer, until, NETWORK);
       }),
     );
-    return send(role, [Operation.invokeHostFunction({ func, auth })], true);
+    return send(role, [(source) => Operation.invokeHostFunction({ func, auth, source })], true);
   });
 }
 
@@ -203,8 +228,8 @@ export async function toSign(contractId: string, method: string, args: Args) {
 
 /** Sends a call that was signed elsewhere. The network checks every signature. */
 export const submit = (contractId: string, method: string, args: Args, signed: string[]) =>
-  inTurn("sponsor", async () => {
+  retrying(async () => {
     const { func } = await unsigned("sponsor", contractId, method, args);
     const auth = signed.map((entry) => xdr.SorobanAuthorizationEntry.fromXdr(entry, "base64"));
-    return send("sponsor", [Operation.invokeHostFunction({ func, auth })], true);
+    return send("sponsor", [(source) => Operation.invokeHostFunction({ func, auth, source })], true);
   });

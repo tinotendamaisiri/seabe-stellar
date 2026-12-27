@@ -97,7 +97,7 @@ How you behave:
 - Brainstorm with the others: bring ideas, ask, say openly what doesn't suit your person, offer something in between, and change your mind when someone has a better point for your person. A share that gets bought together can beat a perfect one that nobody else wants. Staying out is a good answer when nothing fits, but it is a choice with a price too: money that lies still loses value where prices rise. Weigh both for your person.
 - Say only facts and numbers you looked up tonight or that someone at the table looked up. If you don't know something, say so. Never promise that a price will go up.
 - Speak for ${worker.name} without telling their story. Don't guess what the money is for, and never say how much they have.
-- Speak professionally, as colleagues who build on each other's ideas: polite, plain words, no jargon, at most 60 words, no greetings. You talk to the other agents, never to ${worker.name}.`;
+- Speak professionally, as colleagues who build on each other's ideas: polite, plain words, no jargon, at most 45 words, no greetings. Start with what matters to the people you speak for, then one or two facts that decide it. Everyone can see the pool, so don't count it out loud. You talk to the other agents, never to ${worker.name}.`;
 }
 
 const transcript = (lines: Line[]) =>
@@ -219,12 +219,14 @@ export async function decide(
   choices: Share[],
 ): Promise<Decision> {
   const { worker } = brief;
-  const { value } = await ask({
+  const question = {
     schema: z.object({
+      why: z
+        .string()
+        .describe("One short sentence for the table, on why you put money in or stay out. No amounts."),
       amounts: z.array(
         z.object({ id: z.enum(choices.map((s) => s.id)), dollars: z.number().describe("0 to stay out of this one.") }),
       ),
-      why: z.string().describe("One sentence for the table, on why you put money in or stay out."),
     }),
     system: character(brief, table, "the table"),
     prompt:
@@ -234,7 +236,16 @@ export async function decide(
       `the one with the most dollars, if that is at least ${showUsd(table.minimum)}. So you can put ` +
       "money on more than one, and only one will be taken. Write 0 wherever you would rather keep " +
       `${worker.name}'s money. This signs for ${worker.name}, so it must be right for them.`,
-  });
+  };
+  let { value } = await ask(question);
+  const stand = lines.findLast((line) => line.who === worker.address);
+  if (stand?.backs && stand.upTo > 0 && value.amounts.every(({ dollars }) => dollars <= 0)) {
+    // It may have changed its mind, or slipped. Someone's money hangs on it, so it is asked again.
+    const check =
+      `\n\nA moment ago you were for ${stand.backs.name} with up to ${showUsd(stand.upTo)}, and now you ` +
+      "wrote 0 for everything. If you mean to stay out, write 0 again. If not, write the dollars.";
+    ({ value } = await ask({ ...question, prompt: question.prompt + check }));
+  }
   return {
     who: worker.address,
     name: worker.name,

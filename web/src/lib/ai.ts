@@ -7,16 +7,19 @@ import type { Source } from "./types";
  * The AI, either straight from its maker or through the Vercel AI Gateway. On
  * Vercel the app signs in as its own project and needs no key at all.
  */
-async function connect(): Promise<{ client: Anthropic; model: string }> {
-  const { ANTHROPIC_API_KEY, AI_GATEWAY_API_KEY, SEABE_MODEL } = process.env;
+async function connect(): Promise<{ client: Anthropic; model: string; extra?: object }> {
+  const { ANTHROPIC_API_KEY, AI_GATEWAY_API_KEY, SEABE_MODEL, SEABE_PROVIDER } = process.env;
   const timeout = 60_000;
   if (ANTHROPIC_API_KEY) {
     const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY, timeout });
     return { client, model: SEABE_MODEL ?? "claude-haiku-5-5" };
   }
   const apiKey = AI_GATEWAY_API_KEY || (await getVercelOidcToken());
+  // For example "token-pass", so that a meeting can't spend anything beyond a prepaid plan.
+  const extra = SEABE_PROVIDER && { providerOptions: { gateway: { only: [SEABE_PROVIDER] } } };
   const client = new Anthropic({ apiKey, baseURL: "https://ai-gateway.vercel.sh", timeout });
-  return { client, model: SEABE_MODEL ?? "anthropic/claude-haiku-5.5" };
+  const model = SEABE_MODEL ?? "deepseek/deepseek-v4.1-flash";
+  return { client, model, ...(extra && { extra }) };
 }
 
 /** Something the AI can look up while it thinks. A `url` in what it returns counts as a source. */
@@ -50,7 +53,7 @@ export async function ask<S extends z.ZodType>(
   question: Question<S>,
 ): Promise<{ value: z.infer<S>; sources: Source[] }> {
   const { schema, system, prompt, tools = [] } = question;
-  const { client, model } = await connect();
+  const { client, model, extra } = await connect();
   const sources = new Map<string, Source>();
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: prompt }];
   const lookups: Anthropic.ToolUnion[] = tools.map(({ name, description, asks }) => ({
@@ -70,6 +73,7 @@ export async function ask<S extends z.ZodType>(
 
   for (let turn = 0; turn <= MAX_LOOKUPS + MAX_REPAIRS; turn++) {
     const reply = await client.messages.create({
+      ...extra,
       model,
       max_tokens: 6000,
       system: `${system}\n\nAlways finish by calling the tool "${ANSWER}". Nobody reads any other text.`,
@@ -79,7 +83,9 @@ export async function ask<S extends z.ZodType>(
     const calls = reply.content.filter((block) => block.type === "tool_use");
     const final = calls.find((call) => call.name === ANSWER);
     const answered = final && schema.safeParse(final.input);
-    if (answered?.success) return { value: answered.data, sources: [...sources.values()] };
+    // An answer that comes along with a lookup was written before its result was known.
+    const isEarly = calls.length > 1 && calls.some((call) => tools.some((t) => t.name === call.name));
+    if (answered?.success && !isEarly) return { value: answered.data, sources: [...sources.values()] };
 
     messages.push({ role: "assistant", content: reply.content });
     messages.push({
@@ -90,7 +96,12 @@ export async function ask<S extends z.ZodType>(
           : await Promise.all(
               calls.map((call) =>
                 call === final
-                  ? failed(call, `This doesn't fit: ${z.prettifyError(answered!.error!)}`)
+                  ? failed(
+                      call,
+                      answered?.error
+                        ? `This doesn't fit: ${z.prettifyError(answered.error)}`
+                        : "Too early. Read what you looked up first, then answer.",
+                    )
                   : lookUp(call, tools, sources),
               ),
             ),

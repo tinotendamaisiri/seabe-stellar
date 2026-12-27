@@ -206,24 +206,24 @@ const NO_MANDATE = "You couldn't read their wishes tonight, so keep their money 
 /** Everyone prepares at the same time and hears the others only afterwards. */
 async function* openings(table: Table, lines: Line[]): AsyncGenerator<Step> {
   for (const { worker } of table.briefs) yield { type: "speaking", who: worker.address };
-  const opened = await Promise.all(
-    table.briefs.map(async (brief) => {
-      const { worker } = brief;
-      // Samples have no private life to keep off the table.
-      brief.mandate =
-        worker.kind === "sample" ? worker.goals : (await attempt(prepare(worker))) || NO_MANDATE;
-      return attempt(open(brief, table));
-    }),
+  const opening = new Map(
+    table.briefs.map((brief) => [brief, prepareAndOpen(brief, table).then((line) => ({ brief, line }))]),
   );
-  if (opened.every((line) => line === null)) throw new Error("No agent could prepare");
-  for (const [i, line] of opened.entries()) {
-    if (!line) {
-      yield { type: "silent", who: table.briefs[i].worker.address };
-      continue;
-    }
-    lines.push(line);
-    yield { type: "said", line };
+  // They are heard in the order they are ready, so that nobody waits for the slowest.
+  while (opening.size > 0) {
+    const { brief, line } = await Promise.race(opening.values());
+    opening.delete(brief);
+    if (line) lines.push(line);
+    yield line ? { type: "said", line } : { type: "silent", who: brief.worker.address };
   }
+  if (lines.length === 0) throw new Error("No agent could prepare");
+}
+
+async function prepareAndOpen(brief: Brief, table: Table): Promise<Line | null> {
+  const { worker } = brief;
+  // Samples have no private life to keep off the table.
+  brief.mandate = worker.kind === "sample" ? worker.goals : (await attempt(prepare(worker))) || NO_MANDATE;
+  return attempt(open(brief, table));
 }
 
 /** Goes around the table until everyone backs the same share or nobody moves any more. */

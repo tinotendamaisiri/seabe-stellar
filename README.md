@@ -54,7 +54,8 @@ test network, and opens the app on http://localhost:3000.
 | `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
 Optional settings: `STRIPE_TEST_KEY`, a secret test key from [Stripe](https://stripe.com), lets
-clients pay on Stripe's test page, by card or Apple Pay. `SEABE_MODEL` picks another model. `CRON_SECRET` lets the clock in
+clients pay on Stripe's test page, by card or Apple Pay. `SEABE_MODEL` picks another model. `SEABE_PROVIDER` keeps the
+gateway to one provider. `CRON_SECRET` lets the clock in
 `web/vercel.json` end the day on every street each evening, without anyone pressing the button.
 
 ## On Stellar's test network

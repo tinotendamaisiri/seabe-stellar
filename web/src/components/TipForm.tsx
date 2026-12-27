@@ -145,8 +145,7 @@ function WalletWay({ address, dollars }: { address: string; dollars: number }) {
       <summary>Pay from a Stellar wallet</summary>
       <QrCode text={link} label="Stellar payment request" />
       <p>
-        <a href={link}>Open in a wallet</a> set to the test network. Lumens work too, because
-        Stellar changes them into dollars on the way.
+        <a href={link}>Open in a wallet</a> set to the test network. Lumens work too.
       </p>
       <p>
         Account <code>{address}</code>

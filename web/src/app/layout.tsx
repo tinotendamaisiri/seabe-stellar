@@ -11,7 +11,7 @@ import { explorerContract } from "@/lib/explorer";
 export const metadata: Metadata = {
   title: "Seabe",
   description:
-    "Tips go straight to the worker. At the end of the day the workers’ agents meet, agree on a share and buy it together.",
+    "Your tip is your stock. When the day ends, the workers’ agents meet, choose one share and buy it together.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {

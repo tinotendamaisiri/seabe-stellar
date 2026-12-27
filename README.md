@@ -1,12 +1,11 @@
 # Seabe
 
-**One tip can't buy a share. A whole street of tips can.**
+**Your tip is your stock.** One tip can't buy a share. A whole street of tips can.
 
 Petrol attendants, waiters, barbers and market vendors live on tips of a dollar or two. That is too
 little for any broker, so the money never grows. With Seabe:
 
-1. **Clients tip as they always do**, with the code the worker wears or at the shop's card machine.
-   The money lands in the worker's own Stellar account. No agent is involved.
+1. **Tips go straight to the worker**, into their own Stellar account. No agent is involved.
 2. **When the day ends, the workers' agents meet.** Each agent works for one person and knows what
    that person needs, fears and refuses. It looks up companies, brainstorms with the other agents, and
    changes its mind only for a reason that is good for its own person.

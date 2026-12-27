@@ -8,7 +8,6 @@ import { QrCode } from "./QrCode";
 import { WorkerPhone } from "./WorkerPhone";
 
 type Props = {
-  street: string;
   worker: WorkerView;
   rates: Record<string, number>;
   /** Whether this device holds the worker's key. */
@@ -16,7 +15,7 @@ type Props = {
   onChange: () => Promise<void>;
 };
 
-export function WorkerCard({ street, worker, rates, isMine, onChange }: Props) {
+export function WorkerCard({ worker, rates, isMine, onChange }: Props) {
   const { address, name, work, place, currency, tips, tipCount, holdings } = worker;
   const [isOpen, setOpen] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -58,7 +57,7 @@ export function WorkerCard({ street, worker, rates, isMine, onChange }: Props) {
           </button>
         )}
       </div>
-      {isOpen && <WorkerPhone page={`/s/${street}`} worker={worker} onChange={onChange} />}
+      {isOpen && <WorkerPhone worker={worker} onChange={onChange} />}
     </li>
   );
 }

@@ -9,11 +9,13 @@ import { lock, noteKey, unlock } from "./secrets";
  * - worker: a worker's profile, by address.
  * - diary: what a worker's agent keeps to itself and has told its person.
  * - meeting: the minutes of a meeting and what it bought.
+ * - handover: an account's key on its way to another device, locked there and not by us.
+ * - login: an account's key as a second passkey locked it, by the passkey's address.
  * - street, meetings: lists of the workers and meetings of one street.
  * - streets: a list for each day of the streets that someone joined, and one of
  *   the groups that people with an account of their own are in.
  */
-type NoteKind = "worker" | "diary" | "meeting";
+type NoteKind = "worker" | "diary" | "meeting" | "handover" | "login";
 type ListKind = "streets" | "street" | "meetings";
 type Entry<K> = { kind: K; about: string; value: unknown };
 

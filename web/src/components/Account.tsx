@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { acceptPhoneLink, act, call, heldHere, logOut, newKeys, proofFor, rememberAccount } from "@/lib/device";
+import { act, call, heldHere, logOut, newKeys, proofFor, rememberAccount } from "@/lib/device";
 import { nextShift } from "@/lib/clock";
 import { LIVELY } from "@/lib/tables";
 import type { AccountView, Person, Verdict } from "@/lib/types";
@@ -44,7 +44,6 @@ export function Account({ address }: { address: string }) {
   }, [address, look]);
 
   useEffect(() => {
-    acceptPhoneLink();
     if (heldHere().includes(address)) refresh();
     else setHere(false);
   }, [address, refresh]);
@@ -95,11 +94,16 @@ export function Account({ address }: { address: string }) {
   if (!isHere) {
     return (
       <section className="tip">
-        <h1>This account is on another phone</h1>
-        <p className="lead">Open it there, or tip its owner here.</p>
-        <Link className="button" href={`/t/${address}`}>
-          Leave a tip
-        </Link>
+        <h1>This account isn’t open on this device</h1>
+        <p className="lead">Log in if it’s yours, or tip its owner.</p>
+        <div className="row">
+          <Link className="button" href="/login">
+            Log in
+          </Link>
+          <Link className="button plain" href={`/t/${address}`}>
+            Leave a tip
+          </Link>
+        </div>
       </section>
     );
   }

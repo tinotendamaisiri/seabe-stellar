@@ -49,6 +49,9 @@ export const SignedBody = z.object({
   draft: z.string(),
   entries: z.array(z.string()).min(1).max(6),
 });
+const sealed = z.string().regex(/^[0-9a-f]{120}$/);
+export const HandoverBody = z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), sealed });
+export const LoginBody = z.object({ sealed });
 export const TipBody = z.object({
   workers: z.array(address).min(1).max(20),
   dollars: z.number().min(0.01).max(500),
@@ -79,21 +82,26 @@ export const apology = (error: unknown): string =>
 const SIGNATURE_SECONDS = 600;
 
 /**
- * The worker whose own device sent this request. The device proves it by
- * signing the time with the worker's key, which it never sends.
+ * Refuses a request that doesn't come from whoever holds the key of this
+ * address. They prove it by signing the time with that key, which they never send.
  */
-export async function onOwnDevice(request: Request, worker: string): Promise<Worker> {
+export function provenBy(request: Request, address: string): void {
   const [time, signature] = (request.headers.get("x-seabe-signature") ?? "").split(".");
   const age = Math.abs(Date.now() / 1000 - Number(time));
   const isValid =
-    StrKey.isValidEd25519PublicKey(worker) &&
+    StrKey.isValidEd25519PublicKey(address) &&
     Boolean(signature) &&
     age < SIGNATURE_SECONDS &&
-    Keypair.fromPublicKey(worker).verify(
-      Buffer.from(`seabe:${worker}:${time}`),
+    Keypair.fromPublicKey(address).verify(
+      Buffer.from(`seabe:${address}:${time}`),
       Buffer.from(signature, "hex"),
     );
   if (!isValid) throw new BadRequest("Only this worker’s own phone can do that.", 403);
+}
+
+/** The worker whose own device sent this request. */
+export async function onOwnDevice(request: Request, worker: string): Promise<Worker> {
+  provenBy(request, worker);
   return findWorker(worker);
 }
 

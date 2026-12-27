@@ -62,33 +62,22 @@ export function onLogIn(changed: () => void) {
   };
 }
 
-function keyOf(address: string): Keypair {
+export function keyOf(address: string): Keypair {
   const secret = secrets()[address];
   if (!secret) throw new Error("This worker’s key is on another phone.");
   return Keypair.fromSecret(secret);
 }
 
-/** A link that makes another phone this worker's own. The key stays after the #. */
-export const phoneLink = (page: string, address: string) =>
-  `${location.origin}${page}#phone=${keyOf(address).secret()}`;
-
-/** Takes in the key from such a link and wipes it from the address bar. */
-export function acceptPhoneLink() {
-  const secret = location.hash.match(/^#phone=(S[A-Z2-7]{55})$/)?.[1];
-  if (!secret) return;
-  history.replaceState(null, "", location.pathname);
-  keep([Keypair.fromSecret(secret)]);
-}
-
 /** Shows the server that this device holds the worker's key, without sending it. */
-export function proofFor(worker: string): Record<string, string> {
+export function proofFor(worker: string | Keypair): Record<string, string> {
+  const key = typeof worker === "string" ? keyOf(worker) : worker;
   const time = Math.floor(Date.now() / 1000);
-  const signature = keyOf(worker).sign(new TextEncoder().encode(`seabe:${worker}:${time}`));
+  const signature = key.sign(new TextEncoder().encode(`seabe:${key.publicKey()}:${time}`));
   const hex = [...signature].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return { "x-seabe-signature": `${time}.${hex}` };
 }
 
-export async function call<T>(path: string, method = "GET", body?: unknown, worker?: string) {
+export async function call<T>(path: string, method = "GET", body?: unknown, worker?: string | Keypair) {
   const headers = { "content-type": "application/json", ...(worker && proofFor(worker)) };
   const reply = await fetch(`/api/${path}`, {
     method,

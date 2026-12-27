@@ -4,18 +4,17 @@ import { act } from "@/lib/device";
 import { explorerAccount } from "@/lib/explorer";
 import { showUsd } from "@/lib/money";
 import type { WorkerView } from "@/lib/types";
-import { LimitsForm, OtherPhone, WishesForm } from "./AgentForms";
+import { AddPhone } from "./AddPhone";
+import { LimitsForm, WishesForm } from "./AgentForms";
 import { usePrivate } from "./usePrivate";
 
 type Props = {
-  /** The page this worker's phone opens. */
-  page: string;
   worker: WorkerView;
   onChange: () => Promise<void>;
 };
 
 /** What only the worker sees: their agent's messages, their wishes and their limits. */
-export function WorkerPhone({ page, worker, onChange }: Props) {
+export function WorkerPhone({ worker, onChange }: Props) {
   const { address, holdings, reach } = worker;
   // A new share means a meeting has ended, and the agent has written about it.
   const { view, load, busy, error, run } = usePrivate(address, holdings.map(({ shares }) => shares).join());
@@ -66,7 +65,7 @@ export function WorkerPhone({ page, worker, onChange }: Props) {
           ))}
           <WishesForm {...{ address, view, reach, busy, run, load }} />
           <LimitsForm {...{ address, view, busy, run, load }} />
-          <OtherPhone page={page} address={address} />
+          <AddPhone address={address} />
         </>
       )}
     </div>

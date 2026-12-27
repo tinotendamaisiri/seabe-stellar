@@ -251,6 +251,7 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 .settings header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; padding: 22px 0 14px; background: var(--white); }
 .settings h2 { font-size: 32px; }
 .settings h3 { font-size: 21px; }
+.settings .qr { width: min(100%, 320px); max-width: none; height: auto; }
 .settings section { display: grid; gap: 16px; padding: 24px 0; border-top: 1px solid var(--line); }
 .jobs fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; }
 .jobs fieldset + fieldset { padding-top: 20px; border-top: 1px solid var(--line); }

@@ -1,10 +1,9 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
-import { act, call, phoneLink } from "@/lib/device";
+import type { FormEvent } from "react";
+import { act, call } from "@/lib/device";
 import type { PrivateView, Reach } from "@/lib/types";
 import { GoalsField, LimitFields, ReachField } from "./PersonFields";
-import { QrCode } from "./QrCode";
 import type { usePrivate } from "./usePrivate";
 
 type Props = Pick<ReturnType<typeof usePrivate>, "busy" | "run" | "load"> & { address: string; view: PrivateView };
@@ -61,24 +60,5 @@ export function LimitsForm({ address, view, busy, run, load }: Props) {
       <LimitFields dailyMax={view.dailyMax} keep={view.keep} />
       <button disabled={busy !== null}>Sign the new limits</button>
     </form>
-  );
-}
-
-/** Hands the account to a second phone of the same person. */
-export function OtherPhone({ page, address }: { page: string; address: string }) {
-  const [link, setLink] = useState("");
-  if (!link) {
-    return (
-      <button type="button" className="plain" onClick={() => setLink(phoneLink(page, address))}>
-        Use on another phone
-      </button>
-    );
-  }
-  return (
-    <div>
-      <h4>Scan this with the other phone</h4>
-      <QrCode text={link} label="Code that hands this account to another phone" />
-      <p>Whoever scans it holds the account, so show it to nobody else.</p>
-    </div>
   );
 }

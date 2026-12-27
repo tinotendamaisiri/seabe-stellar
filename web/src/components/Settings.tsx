@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import type { AccountView } from "@/lib/types";
-import { LimitsForm, OtherPhone, WishesForm } from "./AgentForms";
+import { AddPhone } from "./AddPhone";
+import { LimitsForm, WishesForm } from "./AgentForms";
 import { Jobs } from "./Jobs";
 import { usePrivate } from "./usePrivate";
 
@@ -25,6 +26,10 @@ export function Settings({ view: { me, shifts }, onChange, onClose, onSignOut }:
         </button>
       </header>
       <section>
+        <h3>Your phone</h3>
+        <AddPhone address={address} />
+      </section>
+      <section>
         <h3>Your jobs</h3>
         <Jobs address={address} shifts={shifts} onChange={onChange} />
       </section>
@@ -40,12 +45,9 @@ export function Settings({ view: { me, shifts }, onChange, onClose, onSignOut }:
       </section>
       <section>
         <h3>This account</h3>
-        <div className="row">
-          <OtherPhone page={`/w/${address}`} address={address} />
-          <button type="button" className="plain" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
+        <button type="button" className="plain" onClick={onSignOut}>
+          Sign out
+        </button>
       </section>
     </dialog>
   );

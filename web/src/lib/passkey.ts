@@ -5,8 +5,9 @@ import { Keypair } from "@stellar/stellar-sdk";
 /**
  * Logging in with a face, a finger or the screen lock. A passkey can turn a
  * fixed text into 32 bytes that only it can produce (WebAuthn's PRF extension),
- * and those are the seed of the worker's Stellar key. Phones sync passkeys, so
- * the same account opens on each of the worker's devices, and we store nothing.
+ * and those are the seed of the worker's Stellar key. Passkeys sync between
+ * devices of one maker, so the account opens there too, and we store nothing.
+ * For any other device there is handover.ts.
  */
 const FIXED = new TextEncoder().encode("seabe: the key of my tipping account");
 
@@ -60,7 +61,7 @@ export async function makePasskey(name: string): Promise<Keypair | null> {
 export async function readPasskey(): Promise<Keypair> {
   const key = window.PublicKeyCredential ? await ask().catch(() => null) : null;
   if (!key) {
-    throw new Error("That didn’t open an account. Try again, or use the phone you signed up on.");
+    throw new Error("This device has no login for Seabe yet. Scan a code from the device where your account is open.");
   }
   return key;
 }

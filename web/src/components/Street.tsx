@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { acceptPhoneLink, call, heldHere } from "@/lib/device";
+import { call, heldHere } from "@/lib/device";
 import { readSteps } from "@/lib/steps";
 import type { StreetView } from "@/lib/types";
 import { AddWorker } from "./AddWorker";
@@ -31,7 +31,6 @@ export function Street({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    acceptPhoneLink();
     refresh();
     // Someone may have joined or met while this page was in the background.
     const onReturn = () => document.hidden || refresh();
@@ -114,7 +113,6 @@ export function Street({ id }: { id: string }) {
           {workers.map((worker) => (
             <WorkerCard
               key={worker.address}
-              street={id}
               worker={worker}
               rates={rates}
               isMine={mine.includes(worker.address)}

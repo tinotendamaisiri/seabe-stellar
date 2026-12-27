@@ -73,6 +73,8 @@ Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
 - **The worker signs the limits.** Most dollars a day, and how much must always stay. The key
   comes from a passkey on the worker's own device, so a face or a fingerprint logs them in, and we
   never see it. The device also checks what it is asked to sign.
+- `web/src/lib/handover.ts` opens an account on a second device. A code from the first device works once,
+  for five minutes, and our server only passes on a key that it can't unlock.
 - **Every agent signs the whole deal.** One transaction carries the signatures of all agents that
   are in. If one is missing, or one person's limits don't allow it, nobody's money moves.
 - **There is no pot to run off with.** The dollars go from each worker to the broker in the same

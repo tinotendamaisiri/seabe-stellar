@@ -21,7 +21,7 @@ import { useEvening } from "./useEvening";
 import { usePayments } from "./usePayments";
 
 /** Someone's own page: their balance, their code, and the time until their agent goes to work. */
-export function Account({ address }: { address: string }) {
+export function Account({ address, site }: { address: string; site: string | null }) {
   const [view, setView] = useState<AccountView>();
   const [isHere, setHere] = useState(true);
   const [isOut, setOut] = useState(false);
@@ -142,7 +142,7 @@ export function Account({ address }: { address: string }) {
       {/* Clients look at this part, so what someone has stays out of it. */}
       <section className="panel front">
         <h1>{me.name}</h1>
-        <TipCode address={address} name={me.name} />
+        <TipCode address={address} site={site} name={me.name} />
       </section>
 
       <div className="beside">

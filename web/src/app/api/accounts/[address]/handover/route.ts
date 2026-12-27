@@ -1,5 +1,6 @@
 import { save } from "@/lib/locker";
 import { HandoverBody, onOwnDevice, respond } from "@/lib/requests";
+import { mainSite } from "@/lib/site";
 
 type Context = { params: Promise<{ address: string }> };
 
@@ -13,7 +14,5 @@ export const POST = (request: Request, { params }: Context) =>
     const { id, sealed } = HandoverBody.parse(await request.json());
     const until = Date.now() + MINUTES * 60_000;
     await save([{ kind: "handover", about: id, value: { sealed, until } }]);
-    // A preview asks for a Vercel login that a phone doesn't have, so its codes lead to the main site.
-    const { VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL: main } = process.env;
-    return { site: VERCEL_ENV === "preview" && main ? `https://${main}` : null };
+    return { site: mainSite() };
   });

@@ -264,26 +264,27 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 body:has(.scene) .nav img { filter: invert(1); }
 .night.scene { border-radius: 0; min-height: 100svh; padding-top: 110px; gap: 26px; justify-items: center; text-align: center; }
 .scene h1 { max-width: 20em; font-size: clamp(32px, 4.6vw, 64px); animation: arrive 0.5s ease; }
-.whirl { position: relative; width: min(100%, 720px, max(340px, 66svh)); aspect-ratio: 1; container-type: inline-size; margin-bottom: 10px; }
-.whirl canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.whirl p { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
-.whirl .pool { top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 0.6cqw; line-height: 1.1; }
-.whirl .pool strong { font: 500 7.4cqw/1 var(--display); letter-spacing: -0.03em; color: var(--white); font-variant-numeric: tabular-nums; }
-.whirl .pool span { font-weight: 600; color: var(--yellow); }
-.whirl .mine { top: 98.2%; font-weight: 600; color: var(--yellow); }
+.strings { position: relative; width: min(100%, 1040px); height: clamp(420px, 68svh, 760px); container-type: size; margin-bottom: 10px; }
+.strings canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.strings p { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.strings .pool { top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 0.6cqmin; line-height: 1.1; }
+.strings .pool strong { font: 500 7.2cqmin/1 var(--display); letter-spacing: -0.03em; color: var(--white); font-variant-numeric: tabular-nums; }
+.strings .pool span { font-weight: 600; color: var(--yellow); }
+.strings .mine { top: calc(94% + 22px); font-weight: 600; color: var(--yellow); }
 /* A finger may bend the strings sideways and still scroll the page. */
-.whirl { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
-.whirl .pool, .whirl .mine, .whirl .person { pointer-events: none; }
-.whirl .person { position: absolute; z-index: 2; width: max-content; max-width: 230px; display: grid; gap: 3px; padding: 12px 16px; border-radius: 18px; background: var(--white); color: var(--ink); text-align: left; font-size: 14px; line-height: 1.35; }
-.whirl .person { top: var(--y); left: var(--x); transform: translate(22px, -50%); }
-.whirl .person.left { transform: translate(calc(-100% - 22px), -50%); }
-.whirl .person.low { translate: 0 -38%; }
+.strings { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.strings .pool, .strings .mine, .strings .person { pointer-events: none; }
+.strings .person { position: absolute; z-index: 2; width: max-content; max-width: 230px; display: grid; gap: 3px; padding: 12px 16px; border-radius: 18px; background: var(--white); color: var(--ink); text-align: left; font-size: 14px; line-height: 1.35; }
+.strings .person { top: var(--y); left: var(--x); transform: translate(22px, -50%); }
+.strings .person.left { transform: translate(calc(-100% - 22px), -50%); }
+.strings .person.low { translate: 0 -38%; }
 @media (max-width: 1179px) {
-  .whirl .person, .whirl .person.left { left: 50%; width: 270px; max-width: 100%; translate: none; transform: translateX(-50%); padding: 10px 16px; font-size: 13px; }
-  .whirl .person.low { top: 0; translate: none; }
-  .whirl .person.high { top: auto; bottom: 0; }
+  .strings .person, .strings .person.left { left: 50%; width: 270px; max-width: 100%; translate: none; transform: translateX(-50%); padding: 10px 16px; font-size: 13px; }
+  .strings .person.low { top: 0; translate: none; }
+  .strings .person.high { top: auto; bottom: 0; }
 }
-.whirl .person small { font-weight: 400; color: var(--quiet); }
+.strings .person small { font-weight: 400; color: var(--quiet); }
+.strings .pool { width: 29cqmin; height: 29cqmin; align-content: center; border: 1.5px solid var(--yellow); border-radius: 50%; background: #0f0f0f; }
 .samples { color: #b5b5b5; }
 .caption { min-height: 130px; display: grid; justify-items: center; align-content: start; }
 .caption blockquote { margin: 0; max-width: 680px; display: grid; gap: 10px; animation: arrive 0.5s ease; }

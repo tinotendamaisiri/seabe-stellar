@@ -3,7 +3,7 @@
 import { showShares, showUsd } from "@/lib/money";
 import type { Line, Seat, Verdict } from "@/lib/types";
 import type { Progress } from "./Meeting";
-import { type Card, Whirl } from "./Whirl";
+import { type Card, Strings } from "./Strings";
 
 type Props = {
   me: string;
@@ -132,6 +132,14 @@ function Question({ verdict, mine, isBusy, onAnswer }: {
   );
 }
 
+const SHORT: Record<string, string> = {
+  "United States": "US",
+  "United States of America": "US",
+  "United Kingdom": "UK",
+  "United Arab Emirates": "UAE",
+};
+const shortCountry = (country: string) => SHORT[country] ?? country;
+
 /** How many people an agent speaks for. The name of a sample group starts with it: "42 hotel maids". */
 const headsOf = (seat: Seat) => (seat.isSample && Number.parseInt(seat.name, 10)) || 1;
 
@@ -163,6 +171,8 @@ function Stage({ me, progress, stands }: { me: string; progress: Progress; stand
     isMe: seat.who === me,
     isIn: isSettled ? dollarsOf(seat) > 0 : Boolean(leading) && stands.get(seat.who)?.backs?.id === leading,
     isTalking: speaking.has(seat.who) || talking === seat.who,
+    country: shortCountry(seat.place.country),
+    title: [seat.work.charAt(0).toUpperCase() + seat.work.slice(1), shortCountry(seat.place.country)].filter(Boolean).join(" in "),
   }));
   const cards = seats.map((seat): Card => {
     const [isMe, heads, dollars] = [seat.who === me, headsOf(seat), dollarsOf(seat)];
@@ -182,7 +192,7 @@ function Stage({ me, progress, stands }: { me: string; progress: Progress; stand
 
   return (
     <>
-      <Whirl
+      <Strings
         groups={groups}
         cards={cards}
         sum={showUsd(bought?.total ?? verdict?.total ?? lead?.[1].dollars ?? 0)}

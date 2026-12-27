@@ -9,14 +9,13 @@ export default function Home() {
       <Reach />
       <section className="hero">
         <h1>
-          <span className="line">One tip can’t buy a share.</span> <span className="soft">A whole street</span> can.
+          <span className="line">Small tips.</span> <span className="soft">Shared investments.</span>
         </h1>
         <div className="bottom">
           <div>
             <small>For people who live on tips</small>
             <p className="say">
-              Your agent meets the agents of others when the day ends. They pick one share and buy
-              it together.
+              Your Seabe agent joins your tips with others and invests them, anywhere in the world.
             </p>
           </div>
           <div className="chips">

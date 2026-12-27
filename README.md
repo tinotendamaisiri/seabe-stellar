@@ -1,6 +1,7 @@
 # Seabe
 
-**Your tip is your stock.** One tip can't buy a share. A whole street of tips can.
+**Small tips. Shared investments.** Your Seabe agent joins your tips with others and invests them,
+anywhere in the world.
 
 Petrol attendants, waiters, barbers and market vendors live on tips of a dollar or two. That is too
 little for any broker, so the money never grows. With Seabe:

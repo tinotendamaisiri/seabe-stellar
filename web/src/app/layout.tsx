@@ -11,7 +11,7 @@ import { explorerContract } from "@/lib/explorer";
 export const metadata: Metadata = {
   title: "Seabe",
   description:
-    "Your tip is your stock. When the day ends, the workers’ agents meet, choose one share and buy it together.",
+    "Small tips. Shared investments. Your Seabe agent joins your tips with others and invests them, anywhere in the world.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {

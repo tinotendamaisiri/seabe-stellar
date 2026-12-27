@@ -67,8 +67,9 @@ export function Strings({ groups, cards, sum, about, mine }: Props) {
     }
     const fit = new ResizeObserver(([{ contentRect: { width, height } }]) => {
       sharp = Math.min(2, devicePixelRatio);
-      pen.canvas.width = Math.round(width * sharp);
-      pen.canvas.height = Math.round(height * sharp);
+      const [wide, tall] = [Math.round(width * sharp), Math.round(height * sharp)];
+      // A canvas goes blank when it is measured again, which would flash each time someone speaks.
+      if (pen.canvas.width !== wide || pen.canvas.height !== tall) Object.assign(pen.canvas, { width: wide, height: tall });
       picture.current = arrange(JSON.parse(key) as Group[], lots, { width, height }, pen);
       const fresh = lightsFor(picture.current);
       if (lights.current.length !== fresh.length) lights.current = fresh;

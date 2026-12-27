@@ -1,7 +1,7 @@
 # Seabe
 
-**Small tips. Shared investments.** Your Seabe agent joins your tips with others and invests them,
-anywhere in the world.
+**Small tips. Shared investments. All over the world.** Your Seabe agent joins your tips with
+others and invests them.
 
 Petrol attendants, waiters, barbers and market vendors live on tips of a dollar or two. That is too
 little for any broker, so the money never grows. With Seabe:

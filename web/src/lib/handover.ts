@@ -58,8 +58,8 @@ async function open(key: Keypair): Promise<string> {
 export async function makeCode(address: string): Promise<string> {
   const [id, secret] = [hex(random(16)), random(32)];
   const sealed = await seal(keyOf(address), secret);
-  await call(`accounts/${address}/handover`, "POST", { id, sealed }, address);
-  return `${location.origin}/login#add=${id}.${hex(secret)}`;
+  const { site } = await call<{ site: string | null }>(`accounts/${address}/handover`, "POST", { id, sealed }, address);
+  return `${site ?? location.origin}/login#add=${id}.${hex(secret)}`;
 }
 
 export type Code = { id: string; secret: string };

@@ -24,6 +24,11 @@ export function AddPhone({ address }: { address: string }) {
         <h4>Scan this with your phone’s camera</h4>
         <QrCode text={link} label="Code that opens this account on another phone" />
         <p>It works once, for five minutes. It opens your account, so show it to nobody else.</p>
+        {!link.startsWith(location.origin) && (
+          <a className="button" href={link}>
+            Or open it on the main site, on this device
+          </a>
+        )}
       </div>
     );
   }

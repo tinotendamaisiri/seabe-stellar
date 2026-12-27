@@ -67,13 +67,13 @@ export function CreateAccount() {
           </label>
           <label>
             What you do
-            <input name="work" maxLength={60} required autoComplete="organization-title" placeholder="Barber" />
+            <input name="work" maxLength={60} required autoComplete="organization-title" placeholder="Waiter" />
           </label>
         </div>
         <div className="pair">
           <label>
             Where you work
-            <input name="where" maxLength={160} required autoComplete="off" placeholder="Boston, United States" />
+            <input name="where" maxLength={160} required autoComplete="off" placeholder="New York" />
           </label>
           <label>
             When you clock out
@@ -82,7 +82,7 @@ export function CreateAccount() {
         </div>
         <label>
           Your financial goals
-          <textarea name="goals" rows={2} maxLength={400} required placeholder="School fees in two years" />
+          <textarea name="goals" rows={2} maxLength={400} required placeholder="Saving for college" />
         </label>
         <div className="pair">
           <label>

@@ -4,7 +4,7 @@
 //! Tips never come here. A client pays the worker, and the money is the
 //! worker's own from that second. When the day ends, the workers' agents meet
 //! and talk about which share to buy. This contract is where talk becomes
-//! money, and the part no agent can argue with:
+//! money, and the part no agent can change:
 //!
 //! - Every worker has an agent of their own and signs the limits it works in.
 //! - A purchase needs the signature of every agent whose person pays, on the

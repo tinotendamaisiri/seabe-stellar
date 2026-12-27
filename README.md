@@ -8,7 +8,7 @@ little for any broker, so the money never grows. With Seabe:
 1. **Clients tip as they always do**, with the code the worker wears or at the shop's card machine.
    The money lands in the worker's own Stellar account. No agent is involved.
 2. **When the day ends, the workers' agents meet.** Each agent works for one person and knows what
-   that person needs, fears and refuses. It looks up companies, argues with the other agents, and
+   that person needs, fears and refuses. It looks up companies, brainstorms with the other agents, and
    changes its mind only for a reason that is good for its own person.
 3. **They pool the small tips and buy one share together.** Everyone owns exactly the part their
    own money bought and can sell it alone. An agent can always keep its person's money out.

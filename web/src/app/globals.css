@@ -111,6 +111,7 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .home section { padding-inline: var(--edge); }
 .hero { min-height: 100svh; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 32px; padding-top: clamp(120px, 21vh, 210px); padding-bottom: 44px; }
 .hero h1 { max-width: 14em; text-align: center; }
+.hero .say { text-wrap: balance; }
 .line { display: block; }
 .bottom { width: 100%; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 22px 40px; position: relative; z-index: 2; }
 .bottom small { display: block; margin-bottom: 6px; }

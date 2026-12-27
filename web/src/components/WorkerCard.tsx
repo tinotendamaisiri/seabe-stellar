@@ -58,7 +58,7 @@ export function WorkerCard({ street, worker, rates, isMine, onChange }: Props) {
           </button>
         )}
       </div>
-      {isOpen && <WorkerPhone street={street} worker={worker} onChange={onChange} />}
+      {isOpen && <WorkerPhone page={`/s/${street}`} worker={worker} onChange={onChange} />}
     </li>
   );
 }

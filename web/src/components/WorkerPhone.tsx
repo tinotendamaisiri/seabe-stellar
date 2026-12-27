@@ -9,10 +9,15 @@ import { GoalsField, LimitFields, ReachField } from "./PersonFields";
 import { QrCode } from "./QrCode";
 import { useTask } from "./useTask";
 
-type Props = { street: string; worker: WorkerView; onChange: () => Promise<void> };
+type Props = {
+  /** The page this worker's phone opens. */
+  page: string;
+  worker: WorkerView;
+  onChange: () => Promise<void>;
+};
 
 /** What only the worker sees: their agent's messages, their wishes and their limits. */
-export function WorkerPhone({ street, worker, onChange }: Props) {
+export function WorkerPhone({ page, worker, onChange }: Props) {
   const { address, holdings, reach } = worker;
   const [view, setView] = useState<PrivateView>();
   const [link, setLink] = useState("");
@@ -114,7 +119,7 @@ export function WorkerPhone({ street, worker, onChange }: Props) {
               <p>Whoever scans it holds the account, so show it to nobody else.</p>
             </div>
           ) : (
-            <button className="plain" onClick={() => setLink(phoneLink(street, address))}>
+            <button className="plain" onClick={() => setLink(phoneLink(page, address))}>
               Use on another phone
             </button>
           )}

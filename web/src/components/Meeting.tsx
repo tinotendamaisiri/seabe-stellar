@@ -104,6 +104,7 @@ function leading(lines: Line[]) {
 export function Meeting({ progress, record }: { progress: Progress; record?: MeetingView }) {
   const { seats, lines, speaking, isDeciding, decisions, bought, ending, minimum } = progress;
   if (seats.length === 0) return <p className="ending">{ending}</p>;
+  const samples = new Set(seats.filter((s) => s.isSample).map((s) => s.who));
   const lead = leading(lines);
   const total = bought?.total ?? (ending ? 0 : (lead?.total ?? 0));
   const about = bought?.share.name ?? (ending ? "Nothing bought" : lead?.name);
@@ -121,7 +122,7 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
       <div>
         <ol className="talk" aria-live="polite">
           {lines.map((line, i) => (
-            <Said key={i} line={line} />
+            <Said key={i} line={line} isSample={samples.has(line.who)} />
           ))}
         </ol>
         {speaking.size > 0 && (
@@ -154,7 +155,10 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
             <ul>
               {bought.parts.map(({ who, name, amount, shares }) => (
                 <li key={who}>
-                  <span>{name}</span>
+                  <span>
+                    {name}
+                    {samples.has(who) && <SampleTag />}
+                  </span>
                   <span>
                     {showUsd(amount)} for {showShares(shares)} shares
                   </span>
@@ -177,10 +181,13 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
   );
 }
 
-function Said({ line: { name, text, backs, upTo, sources } }: { line: Line }) {
+function Said({ line, isSample }: { line: Line; isSample: boolean }) {
+  const { name, text, backs, upTo, sources } = line;
   return (
     <li>
-      <h4>{name}’s agent</h4>
+      <h4>
+        {name}’s agent{isSample && <SampleTag />}
+      </h4>
       <p>{text}</p>
       <p className="stand">
         {backs ? `Backs ${backs.name}, up to ${showUsd(upTo)}` : "Backs nothing yet"}
@@ -193,6 +200,9 @@ function Said({ line: { name, text, backs, upTo, sources } }: { line: Line }) {
     </li>
   );
 }
+
+/** Marks someone who was made up to fill a seat. */
+export const SampleTag = () => <small className="tag">sample</small>;
 
 /** Works out the fingerprint of the minutes in the visitor's own browser. */
 function Proof({ record: { minutes } }: { record: MeetingView }) {

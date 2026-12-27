@@ -3,17 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { acceptPhoneLink, call, heldHere } from "@/lib/device";
-import { server } from "@/lib/network";
-import { transfersTo } from "@/lib/payments";
 import { readSteps } from "@/lib/steps";
 import type { StreetView } from "@/lib/types";
 import { AddWorker } from "./AddWorker";
 import { follow, fromMinutes, Meeting, type Progress } from "./Meeting";
+import { usePayments } from "./usePayments";
 import { useTask } from "./useTask";
 import { WorkerCard } from "./WorkerCard";
-
-/** How often the page asks Stellar itself, not our server, for new payments. */
-const WATCH_MS = 6000;
 
 /** One street: who works there, what they were tipped, and their agents' meetings. */
 export function Street({ id }: { id: string }) {
@@ -36,7 +32,6 @@ export function Street({ id }: { id: string }) {
 
   useEffect(() => {
     acceptPhoneLink();
-    if (new URLSearchParams(location.search).has("add")) setAdding(true);
     refresh();
     // Someone may have joined or met while this page was in the background.
     const onReturn = () => document.hidden || refresh();
@@ -44,19 +39,7 @@ export function Street({ id }: { id: string }) {
     return () => document.removeEventListener("visibilitychange", onReturn);
   }, [refresh]);
 
-  useEffect(() => {
-    if (!street || street.workers.length === 0) return;
-    const { ledger, workers } = street;
-    const addresses = workers.map((w) => w.address);
-    const timer = setInterval(async () => {
-      if (document.hidden) return;
-      const { sequence } = await server.getLatestLedger();
-      if (sequence <= ledger) return;
-      const paid = await transfersTo(addresses, ledger + 1, sequence);
-      if (paid.length > 0) await refresh();
-    }, WATCH_MS);
-    return () => clearInterval(timer);
-  }, [street, refresh]);
+  usePayments(street?.workers.map((w) => w.address), street?.ledger, refresh);
 
   /** So that one visitor can fill a whole day. Every tip is a payment of its own. */
   const sendClients = () =>

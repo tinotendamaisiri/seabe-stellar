@@ -19,7 +19,7 @@ const newStreet = () =>
     .join("");
 
 /** A visitor describes a place, and it fills with people who work there. */
-export function Start() {
+export function SampleStreet() {
   const router = useRouter();
   const { busy, error, run } = useTask();
   const [description, setDescription] = useState("");
@@ -41,18 +41,12 @@ export function Start() {
     });
   }
 
-  function empty() {
-    const street = newStreet();
-    rememberStreet({ id: street, label: "My own street" });
-    router.push(`/s/${street}?add`);
-  }
-
   return (
     <div className="start">
       <form onSubmit={fill}>
-        <h2>
+        <h1>
           Open to <span className="soft">every city.</span>
-        </h2>
+        </h1>
         <p>
           <label htmlFor="description">Name any place, and the people who work there appear.</label>
         </p>
@@ -75,16 +69,13 @@ export function Start() {
         </div>
         <div className="row">
           <button disabled={busy !== null}>Fill the street</button>
-          <button type="button" className="plain" onClick={empty} disabled={busy !== null}>
-            Start with only me
-          </button>
         </div>
       </form>
       {busy && <p className="working" role="status">{busy}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {known.length > 0 && (
         <div>
-          <h3>Your streets</h3>
+          <h2>Your sample streets</h2>
           <ul>
             {known.map(({ id, label }) => (
               <li key={id}>

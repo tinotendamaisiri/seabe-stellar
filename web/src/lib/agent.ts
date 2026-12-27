@@ -155,7 +155,8 @@ export async function prepare(worker: Worker): Promise<string> {
     prompt:
       `<their_words>\n${worker.goals}\n</their_words>\n\nWrite down what you must do for them, as an ` +
       "order to yourself: how soon they need the money, how big a loss they could bear, what they " +
-      "refuse to own, and what they like or know that could lead to a company. Leave out everything " +
+      "refuse to own, which companies they named, and what they like or know that could lead to a " +
+      "company. Leave out everything " +
       "personal: why they need it, what it is for, their family, health, studies, faith, debts, " +
       "troubles, age and any amount of money. If they told you nothing about one of these points, " +
       "leave the point out.",

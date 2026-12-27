@@ -28,7 +28,8 @@ export function Nav() {
       {isOpen && (
         <nav className="sheet" id="menu" aria-label="Menu">
           <Link href="/#how" onClick={close}>How it works</Link>
-          <Link href="/#try" onClick={close}>Fill a street</Link>
+          <Link href="/#try" onClick={close}>Create your tipping account</Link>
+          <Link href="/sample" onClick={close}>See a sample street</Link>
           <a href={explorerContract(deployment.seabe)}>The contract on Stellar</a>
           <p>Seabe runs on Stellar’s test network. The dollars and shares aren’t real.</p>
         </nav>

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { TipForm } from "@/components/TipForm";
+import { takesCards } from "@/lib/cards";
 import { dollarRates } from "@/lib/rates";
 import { distance } from "@/lib/tables";
 import { readWorkers, workersOn } from "@/lib/workers";
@@ -17,7 +18,9 @@ export default async function TipPage({ params }: { params: Promise<{ address: s
       team={team.map((w) => ({ address: w.address, name: w.name }))}
       currency={currency}
       rates={rates}
-      street={worker.street}
+      takesCards={takesCards()}
+      // Someone's own account has no street that strangers may look at.
+      street={worker.kind ? undefined : worker.street}
     />
   );
 }

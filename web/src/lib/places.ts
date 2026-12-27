@@ -16,11 +16,27 @@ const Read = z.object({
 
 export type Reading = { place: Place; currency: string };
 
+/** What the commas say, for when the AI can't be asked: the city and country come last. */
+function readCommas(where: string): Reading {
+  const parts = where.split(",").map((part) => part.trim()).filter(Boolean);
+  const country = parts.length > 1 ? parts.pop()! : "";
+  const city = parts.pop() ?? where;
+  const [spot = "", ...block] = parts;
+  return { place: { spot, block: block.join(", "), city, country }, currency: "USD" };
+}
+
+/** An account must open even while the AI is down, because clients can tip it all the same. */
+export const readPlaces = (wheres: string[], known: Place[]): Promise<Reading[]> =>
+  askForPlaces(wheres, known).catch((error) => {
+    console.error(error);
+    return wheres.map(readCommas);
+  });
+
 /**
  * Reads where people work from their own words, so that two people who write
  * the same corner differently still find each other.
  */
-export async function readPlaces(wheres: string[], known: Place[]): Promise<Reading[]> {
+async function askForPlaces(wheres: string[], known: Place[]): Promise<Reading[]> {
   const { value } = await ask({
     schema: Read,
     system:

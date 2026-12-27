@@ -18,8 +18,13 @@ worker decides how far their agent may go to meet others.
 
 *Seabe* is Setswana for a part, or a contribution.
 
-**Try it:** https://seabe-psi.vercel.app. Describe any place in the world and it fills with people
-who work there. Tip a few of them, or press "Tip everyone", then press "End the day".
+**Try it:** https://seabe-psi.vercel.app. Create your tipping account: what you do, where you work
+and what you're investing for. You get a code and a link for your clients. They open it and pay by
+card, with no account, app or wallet. Tip yourself, then press "End my day". If nobody else has tips
+to pool, sample workers, marked as such, take the other seats.
+
+Just looking? On the [sample street](https://seabe-psi.vercel.app/sample) you describe any place in
+the world and it fills with people who work there. Press "Tip everyone", then "End the day".
 
 ## How to run
 
@@ -44,7 +49,8 @@ test network, and opens the app on http://localhost:3000.
 | `npm run deploy` | Puts fresh contracts on the test network |
 | `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
-Optional settings: `SEABE_MODEL` picks another model. `CRON_SECRET` lets the clock in
+Optional settings: `STRIPE_TEST_KEY`, a secret test key from [Stripe](https://stripe.com), lets
+clients pay on Stripe's test page, by card or Apple Pay. `SEABE_MODEL` picks another model. `CRON_SECRET` lets the clock in
 `web/vercel.json` end the day on every street each evening, without anyone pressing the button.
 
 ## On Stellar's test network
@@ -106,12 +112,14 @@ day aren't offered to them at all.
 | The agents' research, talk and decisions | The dollars: `TUSD`, a test token |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
-| Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account |
+| Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page |
 
 Before real money could flow, Seabe would need:
 
 - a licensed broker in each country, in the place of the test one. xStocks aren't issued on Stellar
   today.
+- a card processor in live mode that tells the server about each payment by itself. Now a tip goes
+  on to the worker when the client comes back from the payment page.
 - agent keys in separate custody. The server now derives one key for each agent. The contract keeps
   a stolen one within its worker's limits, but it could still agree to a bad share.
 - an answer to what counts as investment advice where the worker lives.

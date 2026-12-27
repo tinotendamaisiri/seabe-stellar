@@ -13,7 +13,7 @@ import { quoteNow } from "./sign";
 import { seat } from "./tables";
 import { allowed, winner } from "./tally";
 import type { Bought, Decision, Line, Minutes, Seat, Share, Step } from "./types";
-import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, workersOn } from "./workers";
+import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, samplesOf, workersOn } from "./workers";
 
 /** Turns each agent gets after the opening, unless everyone agrees sooner. */
 const ROUNDS = 3;
@@ -34,10 +34,13 @@ const attempt = <T>(answer: Promise<T>): Promise<T | null> =>
 /**
  * Ends the day on one street. Agents whose people were tipped are seated with
  * the others their people allow, and every table holds its own meeting.
+ *
+ * With `me`, only that worker's day ends, and whoever sits with them. If nobody
+ * real can, their sample workers do.
  */
-export async function* endDay(street: string): AsyncGenerator<Step> {
+export async function* endDay(street: string, me?: string): AsyncGenerator<Step> {
   const [workers, held, minimum, rates] = await Promise.all([
-    workersOn(street),
+    Promise.all([workersOn(street), me ? workersOn(samplesOf(me)) : []]).then((all) => all.flat()),
     recallList<string>("meetings", street),
     minimumOrder(),
     dollarRates(),
@@ -58,9 +61,19 @@ export async function* endDay(street: string): AsyncGenerator<Step> {
       }),
   );
 
-  const tables = seat(guests.filter(({ brief }) => brief.canSpend > 0));
+  const funded = guests.filter(({ brief }) => brief.canSpend > 0);
+  const isReal = ({ brief }: (typeof guests)[number]) => brief.worker.kind !== "sample";
+  const isMe = ({ brief }: (typeof guests)[number]) => brief.worker.address === me;
+  let tables = seat(funded.filter(isReal));
+  if (me) {
+    tables = tables.filter((table) => table.some(isMe));
+    if (tables[0]?.length === 1) {
+      const company = funded.filter((guest) => !isReal(guest));
+      tables = seat([...tables[0], ...company]).filter((table) => table.some(isMe));
+    }
+  }
   const absent = [
-    ...guests.filter(({ brief }) => brief.canSpend === 0).map((g) => ({ ...g, why: "limits" as const })),
+    ...guests.filter((guest) => guest.brief.canSpend === 0 && (!me || isMe(guest))).map((g) => ({ ...g, why: "limits" as const })),
     ...tables.filter((t) => t.length === 1).flatMap((t) => t.map((g) => ({ ...g, why: "alone" as const }))),
   ];
   if (absent.length > 0) {
@@ -74,15 +87,16 @@ export async function* endDay(street: string): AsyncGenerator<Step> {
     const id = fingerprint([street, held.length + i, ...who].join("\n")).toString("hex");
     yield* meet(id, street, { briefs, minimum, rates });
   }
-  if (guests.length === 0) {
+  if (tables.length === 0 && absent.length === 0) {
     yield { type: "nothing", reason: "Nobody has new tips, so there is nothing to talk about." };
   }
 }
 
 async function* meet(id: string, street: string, table: Table): AsyncGenerator<Step> {
-  const seats: Seat[] = table.briefs.map(({ worker: { address, name, work, place }, canSpend }) => ({
+  const seats: Seat[] = table.briefs.map(({ worker: { address, name, work, place, kind }, canSpend }) => ({
     who: address,
     ...{ name, work, place, canSpend },
+    ...(kind === "sample" && { isSample: true }),
   }));
   yield { type: "seated", meeting: id, seats, minimum: table.minimum };
 

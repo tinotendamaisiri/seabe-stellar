@@ -85,7 +85,15 @@ export type Bought = {
   parts: { who: string; name: string; amount: number; shares: number }[];
 };
 
-export type Seat = { who: string; name: string; work: string; place: Place; canSpend: number };
+export type Seat = {
+  who: string;
+  name: string;
+  work: string;
+  place: Place;
+  canSpend: number;
+  /** A made-up worker, who fills a seat while nobody else is there. */
+  isSample?: boolean;
+};
 
 /** Everything about one meeting. Its fingerprint goes on Stellar with the purchase. */
 export type Minutes = {
@@ -132,9 +140,30 @@ export type StreetView = {
   rates: Record<string, number>;
 };
 
+/** What someone sees who opened a tipping account of their own. */
+export type AccountView = {
+  ledger: number;
+  me: WorkerView;
+  /** Whose agents would sit with theirs if the day ended now. */
+  company: { name: string; work: string; place: Place }[];
+  /** Their own sample workers who can still spend today, with what they were tipped. */
+  samples: { address: string; tips: number }[];
+  /** The meetings their agent was at. */
+  meetings: MeetingView[];
+  minimum: number;
+  rates: Record<string, number>;
+};
+
 /** Something only a worker can approve. It is signed on their own device. */
 export type Action =
-  | { kind: "join"; street: string; people: (Person & { address: string })[] }
+  | {
+      kind: "join";
+      people: (Person & { address: string })[];
+      /** A street that someone made up. Without one, the person joins the real workers. */
+      street?: string;
+      /** Whose table these sample workers are for. */
+      samplesFor?: string;
+    }
   | { kind: "limits"; address: string; dailyMax: number; keep: number }
   | { kind: "sell"; address: string; ticker: string; shares: number };
 

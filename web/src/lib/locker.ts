@@ -10,7 +10,8 @@ import { lock, noteKey, unlock } from "./secrets";
  * - diary: what a worker's agent keeps to itself and has told its person.
  * - meeting: the minutes of a meeting and what it bought.
  * - street, meetings: lists of the workers and meetings of one street.
- * - streets: a list for each day of the streets that someone joined.
+ * - streets: a list for each day of the streets that someone joined, and one of
+ *   the groups that people with an account of their own are in.
  */
 type NoteKind = "worker" | "diary" | "meeting";
 type ListKind = "streets" | "street" | "meetings";

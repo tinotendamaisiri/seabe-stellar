@@ -129,6 +129,10 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .start textarea { font-size: 18px; border-radius: 24px; padding: 16px 22px; }
 .start .chip { font-weight: 400; font-size: 14px; min-height: 40px; padding: 8px 18px; text-align: left; }
 .start > div { padding-inline: clamp(8px, 4vw, 52px); display: grid; gap: 10px; }
+.start form > .row { align-items: center; }
+.limits { width: 100%; }
+.limits > div { display: grid; gap: 20px; padding-top: 8px; }
+.tag { display: inline-block; margin-left: 8px; padding: 1px 9px; border: 1px solid currentColor; border-radius: 999px; font: 500 12px/1.5 "Inter Variable", sans-serif; letter-spacing: 0; vertical-align: middle; }
 .start li { padding: 10px 0; border-top: 1px solid var(--line); }
 
 /* A street, by day and by night. */
@@ -197,6 +201,19 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 .seat.out circle { fill: #0f0f0f; stroke: var(--white); stroke-width: 1.5; stroke-dasharray: 5 5; }
 .seat.out text { fill: var(--white); }
 
+/* Someone's own tipping account. */
+.account { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 32px 5vw; align-items: start; }
+.code { display: grid; gap: 16px; background: var(--white); border-radius: 32px; padding: 24px; }
+.code .qr { max-width: none; border-radius: 0; }
+.code code { font-size: 14px; overflow-wrap: anywhere; }
+.code .row > * { flex: 1; }
+.total { display: grid; gap: 18px; justify-items: start; }
+.total .sum { font: 500 clamp(64px, 9vw, 128px)/1 var(--display); letter-spacing: -0.04em; }
+.total .owns { font-size: 18px; }
+.day.own-agent { padding-top: 0; }
+.own-agent .phone { border-top: 0; padding-top: 0; }
+.own-agent .messages li { background: var(--white); }
+
 /* Tip page and card machine. */
 .tip { width: 100%; display: grid; gap: 28px; max-width: 640px; margin: 0 auto; padding: 140px 20px 88px; justify-items: start; }
 .tip form, .tip details { width: 100%; }
@@ -218,6 +235,7 @@ footer { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify
   .how .right { justify-self: start; justify-items: start; text-align: left; }
   .people { justify-content: start; }
   .start form { border-radius: 30px; }
+  .account { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
   .worker { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; padding: 16px; border-radius: 26px; }

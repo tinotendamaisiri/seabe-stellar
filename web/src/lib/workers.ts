@@ -1,12 +1,26 @@
+import { randomBytes } from "node:crypto";
 import deployment from "../deployment.json";
 import { type Config, type Limits, read } from "./chain";
 import { recall, recallList } from "./locker";
+import { noteKey } from "./secrets";
 import { cents, fromShares, fromUsd } from "./money";
 import { server } from "./network";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
+import { seat } from "./tables";
 import { type Tips, tipsSince } from "./tips";
-import type { Holding, MeetingView, Message, Place, PrivateView, Reach, StreetView } from "./types";
+import type {
+  AccountView,
+  Holding,
+  MeetingView,
+  Message,
+  Minutes,
+  Place,
+  PrivateView,
+  Reach,
+  StreetView,
+  WorkerView,
+} from "./types";
 
 export type Worker = {
   address: string;
@@ -17,6 +31,8 @@ export type Worker = {
   currency: string;
   goals: string;
   reach: Reach;
+  /** Whether this person opened the account for themselves, or was made up to fill a seat. */
+  kind?: "own" | "sample";
 };
 
 /** What an agent carries from one meeting to the next. */
@@ -36,6 +52,19 @@ export async function readWorkers(addresses: string[]): Promise<Worker[]> {
 
 export const workersOn = async (street: string) =>
   readWorkers(await recallList<string>("street", street));
+
+/** People who open an account of their own share a group, up to this many. */
+const GROUP_SIZE = 16;
+
+/** The group with room for one more, or a new one. */
+export async function openGroup(): Promise<{ street: string; isNew: boolean }> {
+  const street = (await recallList<string>("streets", "groups")).at(-1);
+  if (street && (await workersOn(street)).length < GROUP_SIZE) return { street, isNew: false };
+  return { street: randomBytes(16).toString("hex"), isNew: true };
+}
+
+/** Where the sample workers of one person are kept, away from everyone else. */
+export const samplesOf = (address: string): string => noteKey("samples", address).toString("hex").slice(0, 32);
 
 export async function readDiaries(workers: Worker[]): Promise<Map<string, Diary>> {
   const diaries = await recall<Diary>("diary", workers.map((w) => w.address));
@@ -76,6 +105,47 @@ export const leftToday = async (address: string): Promise<number> =>
 export const minimumOrder = async (): Promise<number> =>
   fromUsd((await read<Config>(deployment.seabe, "get_config")).min_order);
 
+const show = (
+  { address, name, work, place, currency, reach }: Worker,
+  tips: Map<string, Tips>,
+  holdings: Holding[],
+): WorkerView => {
+  const { dollars, count } = tips.get(address)!;
+  return { address, name, work, place, currency, reach, tips: dollars, tipCount: count, holdings };
+};
+
+/** What someone with an account of their own sees: themselves, and who their agent can meet. */
+export async function readAccount(me: Worker): Promise<AccountView> {
+  const { sequence: ledger } = await server.getLatestLedger();
+  const [group, samples] = await Promise.all([workersOn(me.street), workersOn(samplesOf(me.address))]);
+  const [tips, holdings, meetings, minimum, rates] = await Promise.all([
+    readDiaries([...group, ...samples]).then(newTips),
+    readHoldings(me.address),
+    recallList<string>("meetings", me.street).then((ids) => recall<MeetingView>("meeting", ids)),
+    minimumOrder(),
+    dollarRates(),
+  ]);
+  const canSpend = async (workers: Worker[]) => {
+    const left = await Promise.all(workers.map(({ address }) => leftToday(address)));
+    return workers.filter((_, i) => left[i] > 0);
+  };
+  const others = group.filter((w) => w.address !== me.address && tips.get(w.address)!.dollars > 0);
+  const [guests, rested] = await Promise.all([canSpend(others), canSpend(samples)]);
+  const table = seat([me, ...guests]).find((t) => t.includes(me))!;
+  return {
+    ledger,
+    me: show(me, tips, holdings),
+    company: table.filter((w) => w !== me).map(({ name, work, place }) => ({ name, work, place })),
+    samples: rested.map(({ address }) => ({ address, tips: tips.get(address)!.dollars })),
+    meetings: meetings
+      .filter((m) => m !== null)
+      .filter((m) => (JSON.parse(m.minutes) as Minutes).seats.some((s) => s.who === me.address))
+      .reverse(),
+    minimum,
+    rates,
+  };
+}
+
 /** Everything about a street that isn't private to one worker. */
 export async function readStreet(street: string): Promise<StreetView> {
   const { sequence: ledger } = await server.getLatestLedger();
@@ -89,11 +159,7 @@ export async function readStreet(street: string): Promise<StreetView> {
   ]);
   return {
     ledger,
-    workers: workers.map(({ address, name, work, place, currency, reach }, i) => {
-      const { dollars, count } = tips.get(address)!;
-      const seen = { address, name, work, place, currency, reach };
-      return { ...seen, tips: dollars, tipCount: count, holdings: holdings[i] };
-    }),
+    workers: workers.map((worker, i) => show(worker, tips, holdings[i])),
     meetings: meetings.filter((m) => m !== null).reverse(),
     minimum,
     rates,

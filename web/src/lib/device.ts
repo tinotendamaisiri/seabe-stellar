@@ -10,6 +10,7 @@ import type { Action, ToSign } from "./types";
  */
 const STORE = "seabe-keys";
 const STREETS = "seabe-streets";
+const ACCOUNTS = "seabe-accounts";
 
 function load<T>(name: string, empty: T): T {
   try {
@@ -35,6 +36,15 @@ export function rememberStreet(street: KnownStreet) {
   localStorage.setItem(STREETS, JSON.stringify([street, ...others].slice(0, 5)));
 }
 
+/** The tipping accounts that were opened on this device for the person who holds it. */
+export type OwnAccount = { address: string; name: string };
+export const accountsHere = (): OwnAccount[] => load<OwnAccount[]>(ACCOUNTS, []);
+export const rememberAccount = (account: OwnAccount) =>
+  localStorage.setItem(
+    ACCOUNTS,
+    JSON.stringify([account, ...accountsHere().filter((a) => a.address !== account.address)]),
+  );
+
 function keyOf(address: string): Keypair {
   const secret = secrets()[address];
   if (!secret) throw new Error("This worker’s key is on another phone.");
@@ -42,8 +52,8 @@ function keyOf(address: string): Keypair {
 }
 
 /** A link that makes another phone this worker's own. The key stays after the #. */
-export const phoneLink = (street: string, address: string) =>
-  `${location.origin}/s/${street}#phone=${keyOf(address).secret()}`;
+export const phoneLink = (page: string, address: string) =>
+  `${location.origin}${page}#phone=${keyOf(address).secret()}`;
 
 /** Takes in the key from such a link and wipes it from the address bar. */
 export function acceptPhoneLink() {
@@ -53,14 +63,16 @@ export function acceptPhoneLink() {
   keep([Keypair.fromSecret(secret)]);
 }
 
+/** Shows the server that this device holds the worker's key, without sending it. */
+export function proofFor(worker: string): Record<string, string> {
+  const time = Math.floor(Date.now() / 1000);
+  const signature = keyOf(worker).sign(new TextEncoder().encode(`seabe:${worker}:${time}`));
+  const hex = [...signature].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return { "x-seabe-signature": `${time}.${hex}` };
+}
+
 export async function call<T>(path: string, method = "GET", body?: unknown, worker?: string) {
-  const headers = new Headers({ "content-type": "application/json" });
-  if (worker) {
-    const time = Math.floor(Date.now() / 1000);
-    const signature = keyOf(worker).sign(new TextEncoder().encode(`seabe:${worker}:${time}`));
-    const hex = [...signature].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    headers.set("x-seabe-signature", `${time}.${hex}`);
-  }
+  const headers = { "content-type": "application/json", ...(worker && proofFor(worker)) };
   const reply = await fetch(`/api/${path}`, {
     method,
     headers,

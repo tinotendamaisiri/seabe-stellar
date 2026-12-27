@@ -1,13 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
-import deployment from "@/deployment.json";
+import { type FormEvent, useEffect, useState } from "react";
 import { offers } from "@/lib/amounts";
 import { call } from "@/lib/device";
 import { showUsd } from "@/lib/money";
-import { NETWORK } from "@/lib/network";
-import { QrCode } from "./QrCode";
 import { useTask } from "./useTask";
 
 type Props = {
@@ -16,27 +13,43 @@ type Props = {
   team: { address: string; name: string }[];
   currency: string;
   rates: Record<string, number>;
-  street: string;
+  /** The made-up street this worker is on, if any. */
+  street?: string;
+  /** Whether Stripe's payment page is set up. If not, a built-in test card pays. */
+  takesCards: boolean;
 };
 
-/** The client's side. No agent and no account: they pay, and the worker has it. */
-export function TipForm({ worker, team, currency, rates, street }: Props) {
+/** The client's side. No account, app or wallet: they pay by card, and the worker has it. */
+export function TipForm({ worker, team, currency, rates, street, takesCards }: Props) {
   const [money, setMoney] = useState(rates[currency] ? currency : "USD");
   const rate = rates[money] ?? 1;
   const choices = offers(rate);
   const [amount, setAmount] = useState<number>(choices[1]);
   const [isShared, setShared] = useState(false);
-  const [paid, setPaid] = useState<{ url: string; text: string }>();
+  const [paid, setPaid] = useState<{ url?: string; text: string }>();
   const { busy, error, run } = useTask();
   const dollars = Math.round((amount / rate) * 100) / 100;
   const show = (value: number) =>
-    new Intl.NumberFormat("en", { style: "currency", currency: money, minimumFractionDigits: 0 }).format(value);
+    new Intl.NumberFormat("en", { style: "currency", currency: money, trailingZeroDisplay: "stripIfInteger" }).format(value);
+
+  // Back from the payment page: now the worker gets it.
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("paid");
+    if (!id) return;
+    run("Handing over your tip…", async () => {
+      const { url, dollars } = await call<{ url?: string; dollars: number }>("tips/checkout", "PUT", { id });
+      history.replaceState(null, "", location.pathname);
+      setPaid({ url, text: `Your ${showUsd(dollars)} tip has arrived.` });
+    });
+  }, [run]);
 
   function pay(event: FormEvent) {
     event.preventDefault();
     run("Paying…", async () => {
       const workers = [worker, ...(isShared ? team : [])].map((w) => w.address);
-      const { url } = await call<{ url: string }>("tips", "POST", { workers, dollars });
+      const way = takesCards ? "tips/checkout" : "tips";
+      const { url } = await call<{ url: string }>(way, "POST", { workers, dollars });
+      if (takesCards) return location.assign(url);
       const to = isShared ? `everyone at ${worker.spot || "the counter"}` : worker.name;
       setPaid({ url, text: `${show(amount)} is in the hands of ${to}.` });
     });
@@ -47,14 +60,18 @@ export function TipForm({ worker, team, currency, rates, street }: Props) {
       <section className="tip">
         <h1>Thank you.</h1>
         <p className="lead">{paid.text}</p>
-        <p>
-          <a href={paid.url}>See the payment on Stellar</a>
-        </p>
+        {paid.url && (
+          <p>
+            <a href={paid.url}>See the payment</a>
+          </p>
+        )}
         <div className="row">
           <button onClick={() => setPaid(undefined)}>Tip again</button>
-          <Link className="button plain" href={`/s/${street}`}>
-            Back to the street
-          </Link>
+          {street && (
+            <Link className="button plain" href={`/s/${street}`}>
+              Back to the street
+            </Link>
+          )}
         </div>
       </section>
     );
@@ -115,41 +132,16 @@ export function TipForm({ worker, team, currency, rates, street }: Props) {
           </label>
         )}
         <button disabled={busy !== null || !(dollars >= 0.01)}>
-          {busy ?? `Pay ${show(amount)} by test card`}
+          {busy ?? `Pay ${show(amount)} by ${takesCards ? "card or Apple Pay" : "test card"}`}
         </button>
         {money !== "USD" && (
           <p>
             {worker.name} receives {showUsd(dollars)}.
           </p>
         )}
+        <small>This is a test. Your own card isn’t charged.</small>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
-      <WalletWay address={worker.address} dollars={dollars} />
     </section>
-  );
-}
-
-/** The same payment from the client's own Stellar wallet, without us in between. */
-function WalletWay({ address, dollars }: { address: string; dollars: number }) {
-  const query = new URLSearchParams({
-    destination: address,
-    amount: dollars.toFixed(2),
-    asset_code: "TUSD",
-    asset_issuer: deployment.issuer,
-    network_passphrase: NETWORK,
-  });
-  // Wallets read %20, not a plus sign.
-  const link = `web+stellar:pay?${query.toString().replaceAll("+", "%20")}`;
-  return (
-    <details>
-      <summary>Pay from a Stellar wallet</summary>
-      <QrCode text={link} label="Stellar payment request" />
-      <p>
-        <a href={link}>Open in a wallet</a> set to the test network. Lumens work too.
-      </p>
-      <p>
-        Account <code>{address}</code>
-      </p>
-    </details>
   );
 }

@@ -22,7 +22,8 @@ export const Profile = z.object({
 export const ActionBody = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("join"),
-    street: StreetId,
+    street: StreetId.optional(),
+    samplesFor: address.optional(),
     people: z.array(Profile.extend({ address })).min(1).max(6),
   }),
   z.object({ kind: z.literal("limits"), address, dailyMax: dollars, keep: dollars }),

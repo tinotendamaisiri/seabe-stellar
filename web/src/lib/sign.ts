@@ -8,8 +8,8 @@ import { readPlaces } from "./places";
 import { BadRequest } from "./errors";
 import { agentKey, lock, unlock } from "./secrets";
 import { latestPrice, type Price } from "./shelf";
-import type { Action, ToSign } from "./types";
-import { type Diary, type Worker, workersOn } from "./workers";
+import type { Action, Person, ToSign } from "./types";
+import { type Diary, openGroup, readWorkers, samplesOf, type Worker, workersOn } from "./workers";
 
 /**
  * What only a worker can approve takes two steps: `prepare` works out the
@@ -19,7 +19,7 @@ import { type Diary, type Worker, workersOn } from "./workers";
  */
 const STREET_SIZE = 24;
 
-type Draft = { method: string; args: Record<string, unknown>; joined?: Worker[] };
+type Draft = { method: string; args: Record<string, unknown>; joined?: Worker[]; isNewGroup?: boolean };
 
 /** JSON has no bigints, and the contract has nothing but. */
 const pack = (draft: Draft): string =>
@@ -54,7 +54,10 @@ async function plan(action: Action): Promise<Draft> {
       return { method: "sell", args: { worker: address, ticker, shares: toShares(shares) } };
     }
     case "join": {
-      const { people, street } = action;
+      const { people, samplesFor } = action;
+      if (samplesFor) return planSamples(samplesFor, people);
+      const group = action.street ? null : await openGroup();
+      const street = group?.street ?? action.street!;
       const present = await workersOn(street);
       if (present.length + people.length > STREET_SIZE) {
         throw new BadRequest(`A test street has room for ${STREET_SIZE} people.`);
@@ -67,10 +70,32 @@ async function plan(action: Action): Promise<Draft> {
       const joined = people.map(({ address, name, work, goals, reach }, i) => ({
         ...readings[i],
         ...{ address, street, name, work, goals, reach },
+        ...(group && { kind: "own" as const }),
       }));
-      return { ...(await setLimits(people.map((p) => person(p.address, p)))), joined };
+      const limits = await setLimits(people.map((p) => person(p.address, p)));
+      return { ...limits, joined, isNewGroup: group?.isNew };
     }
   }
+}
+
+/** Sample workers work wherever the person they are for does, so that their agents may meet. */
+async function planSamples(owner: string, people: (Person & { address: string })[]): Promise<Draft> {
+  const [me] = await readWorkers([owner]);
+  if (!me) throw new BadRequest("Nobody works here under that address.", 404);
+  const street = samplesOf(owner);
+  if ((await workersOn(street)).length + people.length > STREET_SIZE) {
+    throw new BadRequest("No more sample workers can join today. Yours can work again tomorrow.");
+  }
+  await openAccounts(people.map((p) => p.address));
+  const { currency } = me;
+  const place =
+    me.reach === "counter" || me.reach === "block" ? me.place : { ...me.place, spot: "", block: "" };
+  const joined = people.map(({ address, name, work, goals }) => ({
+    ...{ address, street, name, work, goals, place, currency },
+    reach: "world" as const,
+    kind: "sample" as const,
+  }));
+  return { ...(await setLimits(people.map((p) => person(p.address, p)))), joined };
 }
 
 export async function prepare(action: Action): Promise<ToSign> {
@@ -82,11 +107,12 @@ export async function carryOut(sealed: string, entries: string[]): Promise<strin
   const draft = unpack(sealed);
   if (!draft) throw new Error("This draft isn't one of ours");
   const { hash } = await submit(deployment.seabe, draft.method, draft.args, entries);
-  if (draft.joined) await remember(draft.joined);
+  if (draft.joined) await remember(draft.joined, draft.isNewGroup);
   return hash;
 }
 
-async function remember(joined: Worker[]) {
+async function remember(joined: Worker[], isNewGroup = false) {
+  const [{ street, kind }] = joined;
   const since = (await server.getLatestLedger()).sequence;
   const diary: Diary = { since, notes: [], messages: [] };
   await save(
@@ -100,7 +126,9 @@ async function remember(joined: Worker[]) {
         about: street,
         value: address,
       })),
-      { kind: "streets", about: dayName(0), value: joined[0].street },
+      // Samples only keep someone company, so the evening clock leaves them alone.
+      ...(kind === "sample" ? [] : [{ kind: "streets" as const, about: dayName(0), value: street }]),
+      ...(isNewGroup ? [{ kind: "streets" as const, about: "groups", value: street }] : []),
     ],
   );
 }

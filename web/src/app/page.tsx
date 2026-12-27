@@ -1,5 +1,5 @@
 import { Reach } from "@/components/Reach";
-import { Start } from "@/components/Start";
+import { CreateAccount } from "@/components/CreateAccount";
 
 const PEOPLE = ["Petrol attendants", "Waiters", "Barbers", "Market vendors", "Drivers", "Cleaners"];
 
@@ -19,7 +19,7 @@ export default function Home() {
             </p>
           </div>
           <div className="chips">
-            <a className="chip dark" href="#try">Fill a street</a>
+            <a className="chip dark" href="#try">Create your account</a>
             <a className="chip" href="#how">How it works</a>
           </div>
         </div>
@@ -51,7 +51,7 @@ export default function Home() {
       </section>
 
       <section className="try" id="try">
-        <Start />
+        <CreateAccount />
       </section>
     </div>
   );

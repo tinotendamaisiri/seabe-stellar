@@ -8,9 +8,9 @@ import type { Person } from "@/lib/types";
 import { useTask } from "./useTask";
 
 const IDEAS = [
-  "A petrol station and a hair salon on one road in Bulawayo",
-  "A night market in Penang",
-  "A taxi rank in Dakar and a bar in Lisbon",
+  "A diner and a barbershop on one block in New York",
+  "A hotel in San Francisco and a taxi rank in Boston",
+  "A car wash and a coffee bar in Los Angeles",
 ];
 
 const newStreet = () =>

@@ -1,12 +1,17 @@
 import { z } from "zod";
-import { invent } from "@/lib/invent";
+import { invent, inventCrews } from "@/lib/invent";
 import { respond } from "@/lib/requests";
 
 /** Makes up test people for a place that someone describes. Nothing is saved. */
 export const POST = (request: Request) =>
   respond(async () => {
-    const { description } = z
-      .object({ description: z.string().trim().min(3).max(400) })
+    const wish = z
+      .union([
+        z.object({ description: z.string().trim().min(3).max(400) }),
+        // Groups to meet someone with this job, in one place or anywhere.
+        z.object({ company: z.string().max(200), place: z.string().max(200) }),
+      ])
       .parse(await request.json());
-    return { people: await invent(description) };
+    const people = "company" in wish ? inventCrews(wish.company, wish.place) : invent(wish.description);
+    return { people: await people };
   });

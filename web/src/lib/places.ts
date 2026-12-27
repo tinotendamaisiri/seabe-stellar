@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ask } from "./ai";
-import type { Place } from "./types";
+import type { Place, Shift } from "./types";
+import type { Worker } from "./workers";
 
 const Read = z.object({
   places: z.array(
@@ -17,7 +18,7 @@ const Read = z.object({
 export type Reading = { place: Place; currency: string };
 
 /** What the commas say, for when the AI can't be asked: the city and country come last. */
-function readCommas(where: string): Reading {
+export function readCommas(where: string): Reading {
   const parts = where.split(",").map((part) => part.trim()).filter(Boolean);
   const country = parts.length > 1 ? parts.pop()! : "";
   const city = parts.pop() ?? where;
@@ -31,6 +32,18 @@ export const readPlaces = (wheres: string[], known: Place[]): Promise<Reading[]>
     console.error(error);
     return wheres.map(readCommas);
   });
+
+/** How someone with these jobs is known. The first one decides whose neighbour they are. */
+export const jobsOf = (shifts: Shift[]) => shifts.map((shift) => shift.work).join(" and ");
+
+/** Someone's jobs as they changed them. A place is read again only if its words are new. */
+export async function withJobs(worker: Worker, shifts: Shift[]): Promise<Partial<Worker>> {
+  const [first] = shifts;
+  const before = worker.shifts?.[0];
+  const moved = before?.where !== first.where;
+  const [reading] = moved ? await readPlaces([first.where], [worker.place]) : [worker];
+  return { shifts, work: jobsOf(shifts), place: reading.place, currency: reading.currency };
+}
 
 /**
  * Reads where people work from their own words, so that two people who write

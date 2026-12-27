@@ -3,36 +3,42 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { acceptPhoneLink, act, call, heldHere, newKeys, proofFor, rememberAccount } from "@/lib/device";
-import { showLocal, showShares, showUsd } from "@/lib/money";
-import { readSteps } from "@/lib/steps";
-import type { AccountView, Person } from "@/lib/types";
-import { follow, fromMinutes, Meeting, type Progress } from "./Meeting";
+import { nextShift } from "@/lib/clock";
+import { showUsd } from "@/lib/money";
+import { LIVELY } from "@/lib/tables";
+import type { AccountView, Person, Verdict } from "@/lib/types";
+import { Around } from "./Around";
+import { Balance } from "./Balance";
+import { Countdown } from "./Countdown";
+import { Jobs } from "./Jobs";
+import { blank, fromMinutes, Meeting } from "./Meeting";
+import { Scene } from "./Scene";
 import { TipCode } from "./TipCode";
 import { useTask } from "./useTask";
+import { useEvening } from "./useEvening";
 import { usePayments } from "./usePayments";
 import { WorkerPhone } from "./WorkerPhone";
 
-/** How many sample workers sit down with someone who would be alone. */
-const SAMPLES = 3;
-
-/** One person's own page: their code, their tips, and what their agent does with them. */
+/** Someone's own page: their balance, their code, and the time until their agent goes to work. */
 export function Account({ address }: { address: string }) {
   const [view, setView] = useState<AccountView>();
   const [isHere, setHere] = useState(true);
-  const [tonight, setTonight] = useState<Progress[]>([]);
+  const [isOut, setOut] = useState(false);
   const [failed, setFailed] = useState("");
   const { busy, error, run } = useTask();
+  const { progress, play, clear } = useEvening();
 
+  const look = useCallback(() => call<AccountView>(`accounts/${address}`, "GET", undefined, address), [address]);
   const refresh = useCallback(async () => {
     try {
-      const next = await call<AccountView>(`accounts/${address}`, "GET", undefined, address);
+      const next = await look();
       setView(next);
       rememberAccount({ address, name: next.me.name });
       setFailed("");
     } catch (e) {
       setFailed((e as Error).message);
     }
-  }, [address]);
+  }, [address, look]);
 
   useEffect(() => {
     acceptPhoneLink();
@@ -41,41 +47,42 @@ export function Account({ address }: { address: string }) {
   }, [address, refresh]);
   usePayments(view && [address], view?.ledger, refresh);
 
-  /** Makes sure that sample workers were tipped too, so that their agents have something to add. */
-  async function bringSamples({ me, samples }: AccountView) {
-    let company = samples.slice(0, SAMPLES);
-    if (company.length < 2) {
-      const { city, country } = me.place;
-      const description = `${SAMPLES} people with different tipped jobs in ${[city, country].filter(Boolean).join(", ")}`;
-      const { people } = await call<{ people: Person[] }>("invent", "POST", { description });
-      const addresses = newKeys(people.length);
-      const joining = people.map((person, i) => ({ ...person, address: addresses[i] }));
-      await act({ kind: "join", samplesFor: address, people: joining });
-      company = addresses.map((sample) => ({ address: sample, tips: 0 }));
-    }
-    const tips = company
-      .filter((sample) => sample.tips < 1)
-      .map((sample) => {
-        const dollars = Math.round(200 + Math.random() * 200) / 100;
-        return call("tips", "POST", { workers: [sample.address], dollars });
-      });
-    await Promise.all(tips);
-  }
+  const day = useCallback(
+    (method: string, body: unknown) =>
+      fetch(`/api/accounts/${address}/day`, {
+        method,
+        headers: { "content-type": "application/json", ...proofFor(address) },
+        body: JSON.stringify(body),
+      }),
+    [address],
+  );
 
-  const endDay = () =>
-    run("Your agent is on its way to the table…", async () => {
-      setTonight([]);
-      // Someone may have been tipped since this page was loaded.
-      const now = await call<AccountView>(`accounts/${address}`, "GET", undefined, address);
-      if (now.company.length === 0) await bringSamples(now);
-      const reply = await fetch(`/api/accounts/${address}/day`, { method: "POST", headers: proofFor(address) });
-      let progress: Progress[] = [];
-      for await (const step of readSteps(reply)) {
-        progress = follow(progress, step);
-        setTonight(progress);
-      }
+  const clockOut = useCallback(
+    (job: string) => {
+      setOut(true);
+      scrollTo({ top: 0 });
+      return run("Clocking out…", async () => {
+        clear();
+        // Someone may have been tipped, or joined, since this page was loaded.
+        const now = await look();
+        setView(now);
+        if (now.me.tips > 0 && now.company.length < LIVELY) await bringSamples(now, job);
+        await play(await day("POST", { job }));
+        await refresh();
+      });
+    },
+    [run, clear, look, play, day, refresh],
+  );
+
+  const answer = ({ held }: Verdict, isIn: boolean) =>
+    run("Settling…", async () => {
+      await play(await day("PUT", { held, isIn }));
       await refresh();
     });
+
+  // The clock runs on while there is nothing to invest, or while a meeting is on.
+  const hasTips = (view?.me.tips ?? 0) > 0;
+  const onEnd = useCallback((job: string) => void (hasTips && !isOut && clockOut(job)), [hasTips, isOut, clockOut]);
 
   if (!isHere) {
     return (
@@ -95,83 +102,101 @@ export function Account({ address }: { address: string }) {
       <p className="page working" role="status">Opening your account…</p>
     );
   }
+  if (isOut) {
+    return (
+      <Scene
+        me={address}
+        progress={progress ?? EMPTY}
+        onAnswer={answer}
+        onLeave={() => setOut(false)}
+        isBusy={busy !== null}
+        error={error}
+      />
+    );
+  }
 
-  const { me, meetings, rates } = view;
-  const local = showLocal(me.tips, me.currency, rates);
-  const live = new Set(tonight.map((p) => p.id));
-  const past = meetings.filter((m) => !live.has(m.id));
-
+  const { me, meetings, shifts, zone, around } = view;
   return (
     <>
-      <section className="day account">
-        <TipCode address={address} name={me.name} />
-        <div className="total">
-          <h1>{me.name}’s tips</h1>
-          <p className="sum" aria-live="polite">{showUsd(me.tips)}</p>
-          <p className="lead">
-            {me.tips > 0
-              ? `${local ? `${local}, from` : "From"} ${me.tipCount} ${me.tipCount === 1 ? "client" : "clients"}`
-              : "Clients scan your code. Tips show up here."}
-          </p>
-          {me.holdings.length > 0 && (
-            <div>
-              <h2>You own</h2>
-              <ul className="owns">
-                {me.holdings.map(({ share, shares, worth }) => (
-                  <li key={share.id}>
-                    {showShares(shares)} {share.name}
-                    {worth !== null && `, ${showUsd(worth)}`}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+      <section className="account">
+        <div className="wallet-side">
+          <h1>{me.name}</h1>
+          <Balance view={view} />
+          <TipCode address={address} name={me.name} />
+        </div>
+        <div className="clock-side">
+          {shifts.length > 0 && <Countdown shifts={shifts} zone={zone} onEnd={onEnd} />}
+          <Around around={around} />
+          <button
+            onClick={() => clockOut(shifts.length > 0 ? nextShift(shifts, zone).shift.work : me.work)}
+            disabled={!hasTips}
+          >
+            Clock out now
+          </button>
+          {!hasTips && <small>Your agent starts with your next tip.</small>}
           {failed && <p className="error" role="alert">{failed}</p>}
         </div>
       </section>
 
-      <section className="day own-agent">
+      <section className="past">
+        <h2>Your investments</h2>
+        {me.holdings.length === 0 && <p>Nothing yet.</p>}
+        <ul>
+          {me.holdings.map(({ share, paid, worth }) => (
+            <li key={share.id}>
+              <h3>{share.name}</h3>
+              <p>
+                {showUsd(worth ?? paid)} <small>from {showUsd(paid)} in tips</small>
+              </p>
+            </li>
+          ))}
+        </ul>
+        {meetings.map((meeting) => (
+          <details key={meeting.id}>
+            <summary>{fromMinutes(meeting).title}</summary>
+            <div className="night talked">
+              <Meeting progress={fromMinutes(meeting)} record={meeting} />
+            </div>
+          </details>
+        ))}
+      </section>
+
+      <section className="settings">
+        <details>
+          <summary>Your jobs</summary>
+          <Jobs address={address} shifts={shifts} onChange={refresh} />
+        </details>
         <details>
           <summary>Your agent</summary>
           <WorkerPhone page={`/w/${address}`} worker={me} onChange={refresh} />
         </details>
       </section>
-
-      <section className="night">
-        <div className="head">
-          <div>
-            <h2>When the day ends</h2>
-            <p>{outlook(view)}</p>
-          </div>
-          <button onClick={endDay} disabled={busy !== null || me.tips === 0}>
-            End my day
-          </button>
-        </div>
-        {busy && tonight.length === 0 && <p className="working" role="status">{busy}</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-        {tonight.map((progress) => (
-          <Meeting
-            key={progress.id}
-            progress={progress}
-            record={meetings.find((m) => m.id === progress.id)}
-          />
-        ))}
-        {past.map((meeting, i) => (
-          <details key={meeting.id} open={i === 0 && me.tips === 0 && tonight.length === 0}>
-            <summary>{fromMinutes(meeting).title}</summary>
-            <Meeting progress={fromMinutes(meeting)} record={meeting} />
-          </details>
-        ))}
-      </section>
     </>
   );
 }
 
-function outlook({ me, company }: AccountView): string {
-  if (me.tips === 0) return "Your agent needs a tip to start with.";
-  if (company.length === 0) {
-    return "Nobody else has tips to pool yet, so sample workers join your agent’s table.";
+/** A scene before anybody has arrived. */
+const EMPTY = blank("none", [], 0);
+
+/** Fewer sample groups than this make no table. */
+const FEWEST = 2;
+
+/** Fills seats with sample groups while few real people can come, and has them tipped. */
+async function bringSamples({ me, samples }: AccountView, job: string) {
+  let company = samples;
+  if (company.length < FEWEST) {
+    const place = me.reach === "world" ? "" : `${me.place.city}, ${me.place.country}`;
+    const { people } = await call<{ people: Person[] }>("invent", "POST", { company: job, place });
+    const addresses = newKeys(people.length);
+    const joining = people.map((person, i) => ({ ...person, address: addresses[i] }));
+    await act({ kind: "join", samplesFor: me.address, people: joining });
+    company = addresses.map((sample) => ({ address: sample, tips: 0 }));
   }
-  const names = company.map(({ name, work, place }) => `${name} (${work}, ${place.city})`);
-  return `Your agent will meet the agents of ${new Intl.ListFormat("en").format(names)}.`;
+  const tips = company
+    .filter((sample) => sample.tips < 1)
+    .map((sample) => {
+      const dollars = Math.round(300 + Math.random() * 900) / 100;
+      return call("tips", "POST", { workers: [sample.address], dollars });
+    });
+  await Promise.all(tips);
 }

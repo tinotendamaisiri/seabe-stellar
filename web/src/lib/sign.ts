@@ -4,7 +4,7 @@ import { retrying, send, submit, toSign, write } from "./chain";
 import { dayName, save } from "./locker";
 import { toShares, usd } from "./money";
 import { server } from "./network";
-import { readPlaces } from "./places";
+import { readCommas, readPlaces } from "./places";
 import { BadRequest } from "./errors";
 import { agentKey, lock, unlock } from "./secrets";
 import { latestPrice, type Price } from "./shelf";
@@ -67,10 +67,11 @@ async function plan(action: Action): Promise<Draft> {
         readPlaces(people.map((p) => p.where), known),
         openAccounts(people.map((p) => p.address)),
       ]);
-      const joined = people.map(({ address, name, work, goals, reach }, i) => ({
+      const joined = people.map(({ address, name, work, where, goals, reach, clockOut, zone }, i) => ({
         ...readings[i],
         ...{ address, street, name, work, goals, reach },
         ...(group && { kind: "own" as const }),
+        ...(clockOut && { shifts: [{ work, where, clockOut }], zone }),
       }));
       const limits = await setLimits(people.map((p) => person(p.address, p)));
       return { ...limits, joined, isNewGroup: group?.isNew };
@@ -88,10 +89,10 @@ async function planSamples(owner: string, people: (Person & { address: string })
   }
   await openAccounts(people.map((p) => p.address));
   const { currency } = me;
-  const place =
-    me.reach === "counter" || me.reach === "block" ? me.place : { ...me.place, spot: "", block: "" };
-  const joined = people.map(({ address, name, work, goals }) => ({
-    ...{ address, street, name, work, goals, place, currency },
+  const near = me.reach === "city" ? { ...me.place, spot: "", block: "" } : me.place;
+  const joined = people.map(({ address, name, work, goals, where }) => ({
+    ...{ address, street, name, work, goals, currency },
+    place: me.reach === "world" ? readCommas(where).place : near,
     reach: "world" as const,
     kind: "sample" as const,
   }));

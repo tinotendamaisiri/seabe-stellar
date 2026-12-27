@@ -40,6 +40,8 @@ export function CreateAccount() {
         reach: text("reach") as Reach,
         dailyMax: Number(form.get("dailyMax")),
         keep: Number(form.get("keep")),
+        clockOut: text("clockOut"),
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
       await act({ kind: "join", people: [person] });
       rememberAccount({ address, name: person.name });
@@ -68,10 +70,16 @@ export function CreateAccount() {
             <input name="work" maxLength={60} required autoComplete="organization-title" placeholder="Barber" />
           </label>
         </div>
-        <label>
-          Where you work
-          <input name="where" maxLength={160} required autoComplete="off" placeholder="City and country" />
-        </label>
+        <div className="pair">
+          <label>
+            Where you work
+            <input name="where" maxLength={160} required autoComplete="off" placeholder="Boston, United States" />
+          </label>
+          <label>
+            When you clock out
+            <input name="clockOut" type="time" required />
+          </label>
+        </div>
         <label>
           Your financial goals
           <textarea name="goals" rows={2} maxLength={400} required placeholder="School fees in two years" />

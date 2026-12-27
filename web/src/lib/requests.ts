@@ -1,6 +1,7 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { isOutOfCredit } from "./ai";
+import { isZone } from "./clock";
 import { BadRequest } from "./errors";
 import { REACHES } from "./types";
 import { readWorkers, type Worker } from "./workers";
@@ -19,12 +20,24 @@ export const Profile = z.object({
   dailyMax: dollars,
   keep: dollars,
 });
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Not a time");
+const zone = z.string().max(60).refine(isZone, "Not a time zone");
+/** What a worker can change without signing anything on Stellar. */
+export const Changes = Profile.pick({ goals: true, reach: true })
+  .extend({
+    shifts: z.array(Profile.pick({ work: true, where: true }).extend({ clockOut: time })).min(1).max(3),
+    zone,
+  })
+  .partial();
 export const ActionBody = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("join"),
     street: StreetId.optional(),
     samplesFor: address.optional(),
-    people: z.array(Profile.extend({ address })).min(1).max(6),
+    people: z
+      .array(Profile.extend({ address, clockOut: time.optional(), zone: zone.optional() }))
+      .min(1)
+      .max(6),
   }),
   z.object({ kind: z.literal("limits"), address, dailyMax: dollars, keep: dollars }),
   z.object({ kind: z.literal("sell"), address, ticker: text(32), shares: z.number().positive() }),

@@ -99,7 +99,7 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 @keyframes beat { from { transform: scale(0.4); opacity: 0.4; } }
 
 /* Home: the words pass between the ring and the hands, and fade out under the bar. */
-.home::before { content: ""; position: fixed; z-index: 3; inset: 0 0 auto; height: 112px; background: linear-gradient(var(--yellow) 62%, transparent); pointer-events: none; }
+.home::before, body:has(.account)::before { content: ""; position: fixed; z-index: 3; inset: 0 0 auto; height: 112px; background: linear-gradient(var(--yellow) 62%, transparent); pointer-events: none; }
 .hands { position: fixed; z-index: 1; inset: 0; pointer-events: none; overflow: hidden; --close: 0; --leave: 0; }
 .hand { position: absolute; top: calc(58% - var(--close) * 8.5%); width: 46vw; }
 .hand img { display: block; width: 100%; height: auto; animation: float 7s ease-in-out infinite alternate; }
@@ -202,17 +202,76 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 .seat.out text { fill: var(--white); }
 
 /* Someone's own tipping account. */
-.account { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 32px 5vw; align-items: start; }
-.code { display: grid; gap: 16px; background: var(--white); border-radius: 32px; padding: 24px; }
+.account { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 40px 8vw; align-items: center; min-height: 100svh; padding: 110px var(--edge) 60px; }
+.wallet-side { display: grid; gap: 18px; }
+.wallet-side h1 { font-size: 24px; }
+.sum { font: 500 clamp(64px, 7vw, 100px)/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.balance > summary { list-style: none; display: grid; gap: 6px; padding: 0; }
+.balance > summary::-webkit-details-marker { display: none; }
+.balance small { text-decoration: underline; text-underline-offset: 3px; }
+.balance li small { text-decoration: none; }
+.balance[open] { background: var(--white); border-radius: 32px; padding: 24px; }
+.balance h3 { font-size: 20px; margin-top: 22px; }
+.balance dl { margin: 14px 0 0; }
+.balance dl div, .balance li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.balance dd { margin: 0; font-weight: 600; }
+.balance ul { max-height: 260px; overflow-y: auto; }
+.code { display: grid; gap: 14px; background: var(--white); border-radius: 32px; padding: 20px; }
 .code .qr { max-width: none; border-radius: 0; }
-.code code { font-size: 14px; overflow-wrap: anywhere; }
 .code .row > * { flex: 1; }
-.total { display: grid; gap: 18px; justify-items: start; }
-.total .sum { font: 500 clamp(64px, 9vw, 128px)/1 var(--display); letter-spacing: -0.04em; }
-.total .owns { font-size: 18px; }
-.day.own-agent { padding-top: 0; }
-.own-agent .phone { border-top: 0; padding-top: 0; }
-.own-agent .messages li { background: var(--white); }
+.clock-side { display: grid; gap: 18px; justify-items: start; }
+.countdown { font: 500 clamp(76px, 13vw, 210px)/0.95 var(--display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; max-width: none; white-space: nowrap; }
+.around { min-height: 3.2em; font-size: clamp(18px, 1.8vw, 24px); animation: arrive 0.6s ease; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+.past, .settings { display: grid; gap: 14px; padding: 0 var(--edge) 56px; }
+.past li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
+.past li p { font: 500 24px var(--display); }
+.talked { border-radius: 32px; padding: clamp(20px, 4vw, 48px); min-height: 0; }
+.settings details { border-top: 1px solid var(--line); }
+.settings .phone { border-top: 0; padding: 8px 0 24px; }
+.settings .messages li { background: var(--white); }
+.jobs { padding: 8px 0 24px; }
+.jobs fieldset { display: grid; grid-template-columns: 1fr 1.4fr 150px auto; gap: 14px; align-items: end; }
+
+/* Clocking out. */
+body:has(.scene) .nav img { filter: invert(1); }
+.night.scene { border-radius: 0; min-height: 100svh; padding-top: 110px; gap: 26px; justify-items: center; text-align: center; }
+.scene h1 { max-width: 20em; font-size: clamp(32px, 4.6vw, 64px); animation: arrive 0.5s ease; }
+.stage { width: 100%; max-width: 860px; overflow: visible; }
+.stage text { font: 600 17px "Inter Variable", sans-serif; }
+.stage .plate { fill: #242424; }
+.stage .sum { font: 500 42px var(--display); letter-spacing: -0.03em; fill: var(--white); }
+.stage .about { fill: var(--yellow); }
+.flow { stroke: #4a4a4a; stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; }
+.flow.paying { stroke: var(--yellow); }
+.coin circle { fill: var(--yellow); }
+.coin text { font-size: 13px; fill: var(--ink); }
+.coin { animation: pay 2.1s linear infinite backwards; }
+@keyframes pay { from { transform: translate(0, 0); } to { transform: translate(var(--x), var(--y)); } }
+.wallet rect { fill: var(--white); }
+.wallet path { stroke: rgb(15 15 15 / 0.2); stroke-width: 2; }
+.wallet text { fill: var(--ink); }
+.wallet .clasp { fill: #0f0f0f; }
+.wallet .name { fill: var(--white); }
+.stage .sample { font-weight: 400; font-size: 14px; fill: #b5b5b5; }
+.wallet.mine > rect:first-child { fill: var(--yellow); }
+.wallet.talking { animation: nod 0.9s ease-in-out infinite alternate; }
+@keyframes nod { to { transform: translateY(-7px); } }
+.bubble rect { fill: var(--yellow); }
+.bubble circle { fill: var(--ink); animation: beat 0.5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.caption { min-height: 130px; display: grid; justify-items: center; align-content: start; }
+.caption blockquote { margin: 0; max-width: 680px; display: grid; gap: 10px; animation: arrive 0.5s ease; }
+.caption blockquote p { font-size: clamp(17px, 1.6vw, 21px); color: var(--white); }
+.caption footer { display: block; padding: 0; background: none; color: var(--yellow); }
+.question { display: grid; gap: 20px; justify-items: center; }
+.question p { font: 500 clamp(20px, 2.2vw, 28px)/1.3 var(--display); color: var(--white); max-width: 30em; }
+.question .row { justify-content: center; }
+.night .question .plain { background: transparent; color: var(--white); border-color: var(--white); }
+.scene .bought { text-align: center; justify-items: center; }
+.wants { width: min(100%, 980px); display: grid; text-align: left; }
+.wants li { padding: 18px 0; border-top: 1px solid #3a3a3a; display: grid; gap: 4px; }
+.wants h2 { font-size: clamp(22px, 2.8vw, 38px); }
+.wants strong { font-weight: 500; color: var(--yellow); }
 
 /* Tip page and card machine. */
 .tip { width: 100%; display: grid; gap: 28px; max-width: 640px; margin: 0 auto; padding: 140px 20px 88px; justify-items: start; }
@@ -235,7 +294,9 @@ footer { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify
   .how .right { justify-self: start; justify-items: start; text-align: left; }
   .people { justify-content: start; }
   .start form { border-radius: 30px; }
-  .account { grid-template-columns: minmax(0, 1fr); }
+  .account { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .wallet-side { width: min(100%, 380px); }
+  .jobs fieldset { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
   .worker { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; padding: 16px; border-radius: 26px; }

@@ -1,7 +1,6 @@
 import { Reach } from "@/components/Reach";
 import { CreateAccount } from "@/components/CreateAccount";
-
-const PEOPLE = ["Petrol attendants", "Waiters", "Barbers", "Market vendors", "Drivers", "Cleaners"];
+import { JOBS } from "@/components/jobs";
 
 export default function Home() {
   return (
@@ -44,7 +43,7 @@ export default function Home() {
           <p>You own exactly the part your tips bought.</p>
         </div>
         <ul className="people">
-          {PEOPLE.map((who) => (
+          {JOBS.map((who) => (
             <li key={who}>{who}</li>
           ))}
         </ul>

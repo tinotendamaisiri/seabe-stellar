@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import deployment from "@/deployment.json";
 import { explorerContract } from "@/lib/explorer";
 import { showShares, showUsd } from "@/lib/money";
-import type { Bought, Decision, Line, MeetingView, Minutes, Seat, Step } from "@/lib/types";
+import type { Bought, Decision, Line, MeetingView, Minutes, Seat, Step, Verdict } from "@/lib/types";
 import { Table } from "./Table";
 
 /** A meeting as far as it has come. */
@@ -17,18 +17,23 @@ export type Progress = {
   speaking: Set<string>;
   isDeciding: boolean;
   decisions: Decision[];
+  /** What the person who clocked out is asked, until they answer. */
+  verdict?: Verdict;
+  isBuying: boolean;
   bought: Bought | null;
   /** Why nothing was bought, or why the meeting broke off. */
   ending: string;
 };
 
-const blank = (id: string, seats: Seat[], minimum: number): Progress => ({
+/** A meeting that nobody has spoken at. */
+export const blank = (id: string, seats: Seat[], minimum: number): Progress => ({
   ...{ id, seats, minimum },
   title: "Tonight",
   lines: [],
   speaking: new Set(),
   isDeciding: false,
   decisions: [],
+  isBuying: false,
   bought: null,
   ending: "",
 });
@@ -71,7 +76,10 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
       return change({ ending: step.reason });
     case "stopped":
       return change({ ending: step.reason, speaking: new Set(), isDeciding: false });
+    case "verdict":
+      return change({ verdict: step.verdict });
     case "buying":
+      return change({ isBuying: true });
     case "told":
       return meetings;
   }

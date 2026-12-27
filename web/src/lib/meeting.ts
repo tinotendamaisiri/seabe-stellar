@@ -3,16 +3,16 @@ import { type Brief, decide, open, prepare, report, speak, type Table } from "./
 import { isOutOfCredit } from "./ai";
 import { explorerTx } from "./explorer";
 import { Refusal, write } from "./chain";
-import { recallList, save } from "./locker";
+import { recall, recallList, save } from "./locker";
 import { fromShares, showShares, showUsd, usd, SHARE_UNIT } from "./money";
 import { server } from "./network";
 import { dollarRates } from "./rates";
-import { agentKey, fingerprint } from "./secrets";
+import { agentKey, fingerprint, lock, unlock } from "./secrets";
 import { latestPrice } from "./shelf";
 import { quoteNow } from "./sign";
-import { seat } from "./tables";
+import { LIVELY, seat } from "./tables";
 import { allowed, winner } from "./tally";
-import type { Bought, Decision, Line, Minutes, Seat, Share, Step } from "./types";
+import type { Bought, Decision, Line, MeetingView, Minutes, Seat, Share, Step } from "./types";
 import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, samplesOf, workersOn } from "./workers";
 
 /** Turns each agent gets after the opening, unless everyone agrees sooner. */
@@ -35,10 +35,14 @@ const attempt = <T>(answer: Promise<T>): Promise<T | null> =>
  * Ends the day on one street. Agents whose people were tipped are seated with
  * the others their people allow, and every table holds its own meeting.
  *
- * With `me`, only that worker's day ends, and whoever sits with them. If nobody
- * real can, their sample workers do.
+ * With `leaving`, only that worker clocks out of a job, and whoever sits with them. If too few
+ * real people can, their sample workers do too.
  */
-export async function* endDay(street: string, me?: string): AsyncGenerator<Step> {
+export async function* endDay(
+  street: string,
+  leaving?: { address: string; job: string },
+): AsyncGenerator<Step> {
+  const me = leaving?.address;
   const [workers, held, minimum, rates] = await Promise.all([
     Promise.all([workersOn(street), me ? workersOn(samplesOf(me)) : []]).then((all) => all.flat()),
     recallList<string>("meetings", street),
@@ -50,8 +54,10 @@ export async function* endDay(street: string, me?: string): AsyncGenerator<Step>
   const guests = await Promise.all(
     workers
       .filter(({ address }) => tips.get(address)!.dollars > 0)
-      .map(async (worker) => {
-        const { address, place, reach } = worker;
+      .map(async (known) => {
+        const { address, place, reach } = known;
+        // Someone with two jobs comes as what they were working as today.
+        const worker = address === me ? { ...known, work: leaving?.job || known.work } : known;
         const [left, holdings] = await Promise.all([leftToday(address), readHoldings(address)]);
         const earned = tips.get(address)!;
         const canSpend = allowed(earned.dollars, left);
@@ -67,7 +73,7 @@ export async function* endDay(street: string, me?: string): AsyncGenerator<Step>
   let tables = seat(funded.filter(isReal));
   if (me) {
     tables = tables.filter((table) => table.some(isMe));
-    if (tables[0]?.length === 1) {
+    if (tables[0] && tables[0].length <= LIVELY) {
       const company = funded.filter((guest) => !isReal(guest));
       tables = seat([...tables[0], ...company]).filter((table) => table.some(isMe));
     }
@@ -85,14 +91,27 @@ export async function* endDay(street: string, me?: string): AsyncGenerator<Step>
     // The same people closing the same day twice hold the same meeting, and the
     // contract lets a meeting buy only once.
     const id = fingerprint([street, held.length + i, ...who].join("\n")).toString("hex");
-    yield* meet(id, street, { briefs, minimum, rates });
+    yield* meet(id, street, { briefs, minimum, rates }, me);
   }
   if (tables.length === 0 && absent.length === 0) {
     yield { type: "nothing", reason: "Nobody has new tips, so there is nothing to talk about." };
   }
 }
 
-async function* meet(id: string, street: string, table: Table): AsyncGenerator<Step> {
+/** A meeting whose talk is over. */
+type Talked = {
+  id: string;
+  street: string;
+  table: Table;
+  at: string;
+  seats: Seat[];
+  lines: Line[];
+  decisions: Decision[];
+  choices: Share[];
+  answer?: Minutes["answer"];
+};
+
+async function* meet(id: string, street: string, table: Table, me?: string): AsyncGenerator<Step> {
   const seats: Seat[] = table.briefs.map(({ worker: { address, name, work, place, kind }, canSpend }) => ({
     who: address,
     ...{ name, work, place, canSpend },
@@ -109,15 +128,56 @@ async function* meet(id: string, street: string, table: Table): AsyncGenerator<S
   const decisions = choices.length > 0 ? await collect(table, lines, choices) : [];
   yield { type: "decided", decisions };
 
-  const at = new Date().toISOString();
+  const talked: Talked = { id, street, table, at: new Date().toISOString(), seats, lines, decisions, choices };
   const pool = winner(decisions, table.minimum);
+  const share = choices.find((c) => c.id === pool?.ticker);
+  const mine = pool?.parts.find((part) => part.who === me)?.amount;
+  const price = share && mine && (await latestPrice(share.id))?.price;
+  if (pool && share && mine && price) {
+    const held = lock({ talked, until: Date.now() + ANSWER_MS }).toString("base64url");
+    yield { type: "verdict", verdict: { share, price, mine, total: pool.total, held } };
+    return;
+  }
+  yield* finish(talked);
+}
+
+/** How long someone has to answer the verdict. */
+const ANSWER_MS = 60 * 60_000;
+
+/** Goes on after the person has said whether they are fine with what the table decided. */
+export async function* answer(me: string, held: string, isIn: boolean): AsyncGenerator<Step> {
+  const kept = unlock<{ talked: Talked; until: number }>(Buffer.from(held, "base64url"));
+  if (!kept || kept.until < Date.now() || !kept.talked.seats.some((seat) => seat.who === me)) {
+    yield { type: "nothing", reason: "This verdict is too old. Your tips are still in your account." };
+    return;
+  }
+  const { talked } = kept;
+  const [known] = await recall<MeetingView>("meeting", [talked.id]);
+  if (known) {
+    yield { type: "nothing", reason: "You have answered this one already." };
+    return;
+  }
+  yield* finish({ ...talked, answer: { who: me, isIn } });
+}
+
+/** Buys what the table agreed on, if it did, and writes everything down. */
+async function* finish({ id, street, table, at, seats, lines, choices, answer, ...rest }: Talked): AsyncGenerator<Step> {
+  const agreed = winner(rest.decisions, table.minimum);
+  // Someone who says no takes only their own money back. The share stays the same.
+  const decisions = answer && !answer.isIn
+    ? rest.decisions.map((d) => (d.who === answer.who ? { ...d, amounts: {}, why: "Said no to the verdict." } : d))
+    : rest.decisions;
+  const pool = winner(
+    decisions.map((d) => ({ ...d, amounts: agreed ? { [agreed.ticker]: d.amounts[agreed.ticker] ?? 0 } : d.amounts })),
+    table.minimum,
+  );
   const share = choices.find((c) => c.id === pool?.ticker);
   const price = share && (await latestPrice(share.id))?.price;
   const outcome: Minutes["outcome"] =
     pool && share && price
       ? { share, price }
       : { nothing: whyNothing(decisions, table.minimum, choices, share) };
-  const minutes = JSON.stringify({ id, at, seats, lines, decisions, outcome } satisfies Minutes);
+  const minutes = JSON.stringify({ id, at, seats, lines, decisions, answer, outcome } satisfies Minutes);
 
   let bought: Bought | null = null;
   let result = "nothing" in outcome ? outcome.nothing : "";
@@ -148,7 +208,10 @@ async function* openings(table: Table, lines: Line[]): AsyncGenerator<Step> {
   for (const { worker } of table.briefs) yield { type: "speaking", who: worker.address };
   const opened = await Promise.all(
     table.briefs.map(async (brief) => {
-      brief.mandate = (await attempt(prepare(brief.worker))) || NO_MANDATE;
+      const { worker } = brief;
+      // Samples have no private life to keep off the table.
+      brief.mandate =
+        worker.kind === "sample" ? worker.goals : (await attempt(prepare(worker))) || NO_MANDATE;
       return attempt(open(brief, table));
     }),
   );
@@ -282,10 +345,10 @@ async function* tellEveryone(
       const { worker, diary } = brief;
       const result = resultFor(brief);
       // The money has moved by now, so a hiccup of the AI must not lose the record.
-      const { message, note } = await report(brief, table, said, result).catch(() => ({
-        message: result,
-        note: result,
-      }));
+      const bare = { message: result, note: result };
+      // Nobody reads the letters of sample workers.
+      const { message, note } =
+        worker.kind === "sample" ? bare : await report(brief, table, said, result).catch(() => bare);
       const isIn = bought?.parts.some((p) => p.who === worker.address);
       const letter = { meeting: id, at, result, text: message };
       return {

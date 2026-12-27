@@ -2,6 +2,8 @@ import { type Place, type Reach, REACHES } from "./types";
 
 /** More agents than this can't have one conversation. */
 export const TABLE_SIZE = 8;
+/** With fewer others than this, sample workers take seats too, so that there is a real talk. */
+export const LIVELY = 3;
 
 type Guest = { place: Place; reach: Reach };
 

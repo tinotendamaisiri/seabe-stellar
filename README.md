@@ -20,8 +20,12 @@ worker decides how far their agent may go to meet others.
 
 **Try it:** https://seabe-psi.vercel.app. Create your tipping account: what you do, where you work
 and what you're investing for. You get a code and a link for your clients. They open it and pay by
-card, with no account, app or wallet. Tip yourself, then press "End my day". If nobody else has tips
-to pool, sample workers, marked as such, take the other seats.
+card, with no account, app or wallet. A countdown runs to the end of your shift. Tip yourself, then
+wait for it or press "Clock out now". You watch the agents meet, and hear the verdict: say yes, or
+keep your money out. Press your balance to see the tips behind it, by job.
+
+While few real people have tips to pool, sample groups take the other seats. One agent speaks for
+each group. Their head counts, and the numbers marked "demo number" on your page, are made up.
 
 Just looking? On the [sample street](https://seabe-psi.vercel.app/sample) you describe any place in
 the world and it fills with people who work there. Press "Tip everyone", then "End the day".
@@ -45,7 +49,7 @@ test network, and opens the app on http://localhost:3000.
 | Command, in `web/` | What it does |
 | --- | --- |
 | `npm run evening -- "a night market in Penang"` | Lives through a whole day against the running app, in any place you name, and checks every amount on Stellar itself |
-| `npm test` | Tests who sits with whom, how the votes are counted, and how prices are read |
+| `npm test` | Tests who sits with whom, how the votes are counted, and how prices and clocks are read |
 | `npm run deploy` | Puts fresh contracts on the test network |
 | `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
@@ -95,8 +99,10 @@ may be spent. See [`meeting.ts`](web/src/lib/meeting.ts) and [`agent.ts`](web/sr
 2. **Brainstorm.** They go around the table, up to three times, and stop when all agree or nobody moves.
 3. **Decision.** All decide at the same moment, without seeing each other's answer. The share with
    the most dollars wins, if it reaches the broker's smallest order of $5.
-4. **Purchase**, signed by each agent that is in.
-5. **Report.** Each agent writes to its own person, in that person's language, and keeps a note for
+4. **Verdict.** Whoever just clocked out is asked before anything is bought. A no takes only their
+   own money out. Without an answer, nothing is bought.
+5. **Purchase**, signed by each agent that is in.
+6. **Report.** Each agent writes to its own person, in that person's language, and keeps a note for
    the next evening. The code writes the first line of every letter, with what happened to the
    money.
 
@@ -109,7 +115,8 @@ day aren't offered to them at all.
 
 | Real | Stand-in |
 | --- | --- |
-| The agents' research, talk and decisions | The dollars: `TUSD`, a test token |
+| The agents' research, talk and decisions | Sample groups of workers, always marked |
+| | The dollars: `TUSD`, a test token |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
 | Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page |

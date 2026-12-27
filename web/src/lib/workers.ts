@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import deployment from "../deployment.json";
+import { secondsUntil } from "./clock";
 import { type Config, type Limits, read } from "./chain";
 import { recall, recallList } from "./locker";
 import { noteKey } from "./secrets";
@@ -8,7 +9,7 @@ import { server } from "./network";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
 import { seat } from "./tables";
-import { type Tips, tipsSince } from "./tips";
+import { tipHistory, type Tips, tipsSince } from "./tips";
 import type {
   AccountView,
   Holding,
@@ -18,6 +19,7 @@ import type {
   Place,
   PrivateView,
   Reach,
+  Shift,
   StreetView,
   WorkerView,
 } from "./types";
@@ -33,6 +35,9 @@ export type Worker = {
   reach: Reach;
   /** Whether this person opened the account for themselves, or was made up to fill a seat. */
   kind?: "own" | "sample";
+  /** Their jobs, if they told us when they clock out, and the time zone of those times. */
+  shifts?: Shift[];
+  zone?: string;
 };
 
 /** What an agent carries from one meeting to the next. */
@@ -114,16 +119,35 @@ const show = (
   return { address, name, work, place, currency, reach, tips: dollars, tipCount: count, holdings };
 };
 
+/** As many groups as are worth counting on the way to the clock-out. */
+const GROUPS_AROUND = 5;
+
+/** Everyone else with an account, by when they clock out. No names. */
+async function readAround(me: Worker): Promise<AccountView["around"]> {
+  const groups = (await recallList<string>("streets", "groups")).slice(-GROUPS_AROUND);
+  const others = (await Promise.all(groups.map(workersOn))).flat();
+  return others
+    .filter((w) => w.address !== me.address)
+    .flatMap(({ shifts = [], zone, place: { city, country } }) =>
+      zone
+        ? shifts.map(({ work, clockOut }) => ({ work, city, country, seconds: secondsUntil(clockOut, zone) }))
+        : [],
+    );
+}
+
 /** What someone with an account of their own sees: themselves, and who their agent can meet. */
 export async function readAccount(me: Worker): Promise<AccountView> {
   const { sequence: ledger } = await server.getLatestLedger();
   const [group, samples] = await Promise.all([workersOn(me.street), workersOn(samplesOf(me.address))]);
-  const [tips, holdings, meetings, minimum, rates] = await Promise.all([
+  const [tips, holdings, meetings, minimum, rates, balance, around, history] = await Promise.all([
     readDiaries([...group, ...samples]).then(newTips),
     readHoldings(me.address),
     recallList<string>("meetings", me.street).then((ids) => recall<MeetingView>("meeting", ids)),
     minimumOrder(),
     dollarRates(),
+    read<bigint>(deployment.token, "balance", { id: me.address }),
+    readAround(me),
+    tipHistory(me.address),
   ]);
   const canSpend = async (workers: Worker[]) => {
     const left = await Promise.all(workers.map(({ address }) => leftToday(address)));
@@ -135,6 +159,11 @@ export async function readAccount(me: Worker): Promise<AccountView> {
   return {
     ledger,
     me: show(me, tips, holdings),
+    balance: fromUsd(balance),
+    shifts: me.shifts ?? [],
+    zone: me.zone ?? "UTC",
+    around,
+    history,
     company: table.filter((w) => w !== me).map(({ name, work, place }) => ({ name, work, place })),
     samples: rested.map(({ address }) => ({ address, tips: tips.get(address)!.dollars })),
     meetings: meetings

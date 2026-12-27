@@ -20,6 +20,9 @@ export type Person = {
   keep: number;
 };
 
+/** One of someone's jobs, and when they clock out of it, such as "17:30". */
+export type Shift = { work: string; where: string; clockOut: string };
+
 export type Share = { id: string; name: string; exchange: string };
 
 export type Holding = { share: Share; shares: number; paid: number; worth: number | null };
@@ -69,6 +72,8 @@ export type Line = {
   /** The share the agent speaks for now, and how many dollars it might put in. */
   backs: Share | null;
   upTo: number;
+  /** What the person is after, to finish "They want …". Older meetings have none. */
+  wants?: string;
   sources: Source[];
 };
 
@@ -102,6 +107,8 @@ export type Minutes = {
   seats: Seat[];
   lines: Line[];
   decisions: Decision[];
+  /** What the person who clocked out said to the verdict, if they were asked. */
+  answer?: { who: string; isIn: boolean };
   /** The share most dollars were for, or why there is none. */
   outcome: { share: Share; price: number } | { nothing: string };
 };
@@ -123,11 +130,23 @@ export type Step =
   | { type: "silent"; who: string }
   | { type: "deciding" }
   | { type: "decided"; decisions: Decision[] }
+  /** The talk is over, and nothing is bought until this person says yes. */
+  | { type: "verdict"; verdict: Verdict }
   | { type: "buying"; share: Share }
   | { type: "bought"; bought: Bought }
   | { type: "nothing"; reason: string }
   | { type: "told"; who: string }
   | { type: "stopped"; reason: string };
+
+export type Verdict = {
+  share: Share;
+  price: number;
+  total: number;
+  /** What the person's own agent would put in. */
+  mine: number;
+  /** The whole meeting, locked by the server until the answer comes. */
+  held: string;
+};
 
 export type StreetView = {
   /** How far Stellar had come when this was read. */
@@ -144,6 +163,15 @@ export type StreetView = {
 export type AccountView = {
   ledger: number;
   me: WorkerView;
+  /** All the money in their account, in dollars. */
+  balance: number;
+  /** Tips of about a week, newest first. */
+  history: { dollars: number; at: string }[];
+  shifts: Shift[];
+  /** The time zone those times are in. */
+  zone: string;
+  /** Others with an account, and the seconds until they clock out. */
+  around: { work: string; city: string; country: string; seconds: number }[];
   /** Whose agents would sit with theirs if the day ended now. */
   company: { name: string; work: string; place: Place }[];
   /** Their own sample workers who can still spend today, with what they were tipped. */
@@ -158,7 +186,7 @@ export type AccountView = {
 export type Action =
   | {
       kind: "join";
-      people: (Person & { address: string })[];
+      people: (Person & { address: string; clockOut?: string; zone?: string })[];
       /** A street that someone made up. Without one, the person joins the real workers. */
       street?: string;
       /** Whose table these sample workers are for. */

@@ -122,6 +122,12 @@ const Turn = z.object({
       "The id that find_share gives for the share you are for right now, such as the id in [ ] in " +
         "the talk. Fill it in whenever you would put money in. Empty only if you are for nothing.",
     ),
+  wants: z
+    .string()
+    .describe(
+      "What your person is after, in at most eight words that finish the sentence 'They want …', " +
+        "such as 'something steady that pays every year'. Nothing personal.",
+    ),
   up_to: z.number().describe("The most dollars you would put into it tonight."),
 });
 
@@ -137,6 +143,7 @@ async function toLine(
     text: value.say.trim(),
     backs,
     upTo: backs ? cents(Math.max(0, Math.min(value.up_to, canSpend))) : 0,
+    wants: value.wants.trim().replace(/[.。]$/, ""),
     // Only a few pages can matter to one remark.
     sources: sources.slice(0, 2),
   };

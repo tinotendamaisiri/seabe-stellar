@@ -1,4 +1,4 @@
-import { Asset, Operation, scValToNative } from "@stellar/stellar-sdk";
+import { Asset, Operation, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
 import { retrying, send } from "./chain";
 import { cents, fromUsd } from "./money";
@@ -6,6 +6,21 @@ import { server } from "./network";
 import { PER_REQUEST, transfersTo } from "./payments";
 
 export type Tips = { dollars: number; count: number };
+
+/** Every tip the network still remembers for one worker, newest first: about a week. */
+export async function tipHistory(worker: string): Promise<{ dollars: number; at: string }[]> {
+  const { latestLedger, oldestLedger } = await server.getHealth();
+  const found = await transfersTo([worker], oldestLedger + 10, latestLedger);
+  return found
+    .filter(({ topic }) => scValToNative(topic[1]) !== deployment.broker)
+    .map(({ value, ledgerClosedAt }) => ({ dollars: amountOf(value), at: ledgerClosedAt }))
+    .reverse();
+}
+
+function amountOf(value: xdr.ScVal): number {
+  const data: bigint | { amount: bigint } = scValToNative(value);
+  return fromUsd(typeof data === "bigint" ? data : data.amount);
+}
 
 /**
  * Reads tips from Stellar itself, not from our own records: every dollar that
@@ -29,8 +44,7 @@ export async function tipsSince(since: Map<string, number>): Promise<Map<string,
     const tip = tips.get(to);
     // What the broker pays for sold shares is not a tip.
     if (!tip || ledger <= since.get(to)! || from === deployment.broker) continue;
-    const data: bigint | { amount: bigint } = scValToNative(value);
-    tip.dollars = cents(tip.dollars + fromUsd(typeof data === "bigint" ? data : data.amount));
+    tip.dollars = cents(tip.dollars + amountOf(value));
     tip.count++;
   }
   return tips;

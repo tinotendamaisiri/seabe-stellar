@@ -49,6 +49,8 @@ export async function openPayment(
     mode: "payment",
     // Cards bring Apple Pay and Google Pay with them on devices that have those.
     "allowed_payment_method_types[0]": "card",
+    // Link would add bank transfers and Klarna to a page meant for one quick tip.
+    "wallet_options[link][display]": "never",
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][unit_amount]": String(Math.round(dollars * 100)),

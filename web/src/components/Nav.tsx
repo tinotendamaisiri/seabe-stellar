@@ -31,13 +31,9 @@ export function Nav() {
       <button className="menu" aria-expanded={isOpen} aria-controls="menu" onClick={() => setOpen(!isOpen)}>
         <span aria-hidden="true">+</span> Menu
       </button>
-      <nav className="pill" aria-label="Main">
-        <LogIn />
-        <Link href="/#how">How it works</Link>
-      </nav>
-      <a className="pill proof-link" href={explorerContract(deployment.seabe)}>
-        <span aria-hidden="true" /> Test network
-      </a>
+      <Link className="pill how-link" href="/#how" onClick={close}>
+        <span aria-hidden="true" /> How it works
+      </Link>
       {isOpen && (
         <nav className="sheet" id="menu" aria-label="Menu">
           <LogIn onClick={close} />

@@ -1,0 +1,130 @@
+/** What the browser and the server tell each other. Nothing here is secret-aware code. */
+
+/** Whom a worker's agent may sit down with. Each one includes those before it. */
+export const REACHES = ["counter", "block", "city", "world"] as const;
+export type Reach = (typeof REACHES)[number];
+
+/** Where someone works, from near to far. Any part but the city can be empty. */
+export type Place = { spot: string; block: string; city: string; country: string };
+
+/** What a worker tells Seabe about themselves. Dollars, as numbers. */
+export type Person = {
+  name: string;
+  work: string;
+  /** In their own words, such as "petrol station on 2nd Street, Harare". */
+  where: string;
+  /** What they want from their money. Only their own agent reads it. */
+  goals: string;
+  reach: Reach;
+  dailyMax: number;
+  keep: number;
+};
+
+export type Share = { id: string; name: string; exchange: string };
+
+export type Holding = { share: Share; shares: number; paid: number; worth: number | null };
+
+/** What anyone with the street's link can see about a worker. */
+export type WorkerView = {
+  address: string;
+  name: string;
+  work: string;
+  place: Place;
+  reach: Reach;
+  /** The money they use every day, such as "KES". */
+  currency: string;
+  /** Tips that no meeting has put to work yet. */
+  tips: number;
+  tipCount: number;
+  holdings: Holding[];
+};
+
+/** What only the worker's own phone can see. */
+export type PrivateView = {
+  goals: string;
+  dailyMax: number;
+  keep: number;
+  balance: number;
+  messages: Message[];
+};
+
+/** From an agent to its own person, after a meeting. */
+export type Message = { meeting: string; at: string; text: string };
+
+export type Source = { url: string; title: string };
+
+/** One thing said at a meeting. */
+export type Line = {
+  who: string;
+  name: string;
+  text: string;
+  /** The share the agent speaks for now, and how many dollars it might put in. */
+  backs: Share | null;
+  upTo: number;
+  sources: Source[];
+};
+
+/** How one agent decided, once the talking was over. */
+export type Decision = { who: string; name: string; amounts: Record<string, number>; why: string };
+
+export type Bought = {
+  share: Share;
+  price: number;
+  total: number;
+  url: string;
+  parts: { who: string; name: string; amount: number; shares: number }[];
+};
+
+export type Seat = { who: string; name: string; work: string; place: Place; canSpend: number };
+
+/** Everything about one meeting. Its fingerprint goes on Stellar with the purchase. */
+export type Minutes = {
+  id: string;
+  at: string;
+  seats: Seat[];
+  lines: Line[];
+  decisions: Decision[];
+  /** The share most dollars were for, or why there is none. */
+  outcome: { share: Share; price: number } | { nothing: string };
+};
+
+export type MeetingView = {
+  id: string;
+  /** The exact text that was fingerprinted. */
+  minutes: string;
+  bought: Bought | null;
+};
+
+export type Step =
+  | { type: "seated"; meeting: string; seats: Seat[]; minimum: number }
+  /** Tipped, but not at a table tonight. */
+  | { type: "absent"; people: { name: string; why: "limits" | "alone" }[] }
+  | { type: "speaking"; who: string }
+  | { type: "said"; line: Line }
+  | { type: "deciding" }
+  | { type: "decided"; decisions: Decision[] }
+  | { type: "buying"; share: Share }
+  | { type: "bought"; bought: Bought }
+  | { type: "nothing"; reason: string }
+  | { type: "told"; who: string }
+  | { type: "stopped"; reason: string };
+
+export type StreetView = {
+  /** How far Stellar had come when this was read. */
+  ledger: number;
+  workers: WorkerView[];
+  meetings: MeetingView[];
+  /** The smallest order the broker takes, in dollars. */
+  minimum: number;
+  /** How much of each currency one dollar buys. Empty if the rates are down. */
+  rates: Record<string, number>;
+};
+
+/** Something only a worker can approve. It is signed on their own device. */
+export type Action =
+  | { kind: "join"; street: string; people: (Person & { address: string })[] }
+  | { kind: "limits"; address: string; dailyMax: number; keep: number }
+  | { kind: "sell"; address: string; ticker: string; shares: number };
+
+/** An action ready to sign: one entry for each worker who has to approve it. */
+export type ToSign = { draft: string; entries: string[]; until: number };

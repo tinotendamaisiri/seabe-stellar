@@ -1,0 +1,131 @@
+import { Operation } from "@stellar/stellar-sdk";
+import deployment from "../deployment.json";
+import { inTurn, send, submit, toSign, write } from "./chain";
+import { dayName, save } from "./locker";
+import { toShares, usd } from "./money";
+import { server } from "./network";
+import { readPlaces } from "./places";
+import { BadRequest } from "./errors";
+import { agentKey, lock, unlock } from "./secrets";
+import { latestPrice } from "./shelf";
+import type { Action, ToSign } from "./types";
+import { type Diary, type Worker, workersOn } from "./workers";
+
+/**
+ * What only a worker can approve takes two steps: `prepare` works out the
+ * contract call and returns what to sign, and `carryOut` sends it once the
+ * worker's own device has signed. The draft in between is locked, so what is
+ * sent is what was prepared.
+ */
+const STREET_SIZE = 24;
+
+type Draft = { method: string; args: Record<string, unknown>; joined?: Worker[] };
+
+/** JSON has no bigints, and the contract has nothing but. */
+const pack = (draft: Draft): string =>
+  lock(
+    JSON.stringify(draft, (_, v) => (typeof v === "bigint" ? { $: String(v) } : v)),
+  ).toString("base64url");
+function unpack(sealed: string): Draft | null {
+  const text = unlock<string>(Buffer.from(sealed, "base64url"));
+  return text && JSON.parse(text, (_, v) => (typeof v?.$ === "string" ? BigInt(v.$) : v));
+}
+
+const person = (worker: string, { dailyMax, keep }: { dailyMax: number; keep: number }) => ({
+  worker,
+  limits: { agent: agentKey(worker).publicKey(), daily_max: usd(dailyMax), keep: usd(keep) },
+});
+
+/** About 90 days, at five seconds a ledger. */
+const PERMISSION_LEDGERS = 90 * 17_280;
+
+const setLimits = async (people: ReturnType<typeof person>[]): Promise<Draft> => {
+  const { sequence } = await server.getLatestLedger();
+  return { method: "set_limits", args: { people, until: sequence + PERMISSION_LEDGERS } };
+};
+
+async function plan(action: Action): Promise<Draft> {
+  switch (action.kind) {
+    case "limits":
+      return setLimits([person(action.address, action)]);
+    case "sell": {
+      const { address, ticker, shares } = action;
+      await quoteNow(ticker);
+      return { method: "sell", args: { worker: address, ticker, shares: toShares(shares) } };
+    }
+    case "join": {
+      const { people, street } = action;
+      const present = await workersOn(street);
+      if (present.length + people.length > STREET_SIZE) {
+        throw new BadRequest(`A test street has room for ${STREET_SIZE} people.`);
+      }
+      const known = present.map(({ place }) => place);
+      const [readings] = await Promise.all([
+        readPlaces(people.map((p) => p.where), known),
+        openAccounts(people.map((p) => p.address)),
+      ]);
+      const joined = people.map(({ address, name, work, goals, reach }, i) => ({
+        ...readings[i],
+        ...{ address, street, name, work, goals, reach },
+      }));
+      return { ...(await setLimits(people.map((p) => person(p.address, p)))), joined };
+    }
+  }
+}
+
+export async function prepare(action: Action): Promise<ToSign> {
+  const draft = await plan(action);
+  return { draft: pack(draft), ...(await toSign(deployment.seabe, draft.method, draft.args)) };
+}
+
+export async function carryOut(sealed: string, entries: string[]): Promise<string> {
+  const draft = unpack(sealed);
+  if (!draft) throw new Error("This draft isn't one of ours");
+  const { hash } = await submit(deployment.seabe, draft.method, draft.args, entries);
+  if (draft.joined) await remember(draft.joined);
+  return hash;
+}
+
+async function remember(joined: Worker[]) {
+  const since = (await server.getLatestLedger()).sequence;
+  const diary: Diary = { since, notes: [], messages: [] };
+  await save(
+    joined.flatMap((worker) => [
+      { kind: "worker" as const, about: worker.address, value: worker },
+      { kind: "diary" as const, about: worker.address, value: diary },
+    ]),
+    [
+      ...joined.map(({ street, address }) => ({
+        kind: "street" as const,
+        about: street,
+        value: address,
+      })),
+      { kind: "streets", about: dayName(0), value: joined[0].street },
+    ],
+  );
+}
+
+/** Gives each worker and their agent an account on Stellar, all in one go. */
+const openAccounts = (workers: string[]) =>
+  inTurn("sponsor", async () => {
+    const missing: string[] = [];
+    for (const address of workers.flatMap((w) => [w, agentKey(w).publicKey()])) {
+      const exists = await server.getAccount(address).then(
+        () => true,
+        () => false,
+      );
+      if (!exists) missing.push(address);
+    }
+    if (missing.length === 0) return;
+    const open = (destination: string) =>
+      Operation.createAccount({ destination, startingBalance: "2" });
+    await send("sponsor", missing.map(open));
+  });
+
+/** Has the broker report today's price, and returns it in dollars. */
+export async function quoteNow(ticker: string): Promise<number> {
+  const price = await latestPrice(ticker);
+  if (price === null) throw new Error(`The broker has no price for ${ticker} right now`);
+  await write("broker", deployment.seabe, "set_price", { ticker, price: usd(price) });
+  return price;
+}

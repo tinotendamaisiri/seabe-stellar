@@ -1,35 +1,38 @@
-import "@fontsource-variable/gabarito";
 import "@fontsource-variable/figtree";
+import "@fontsource-variable/gabarito";
 import "./globals.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Awning } from "@/components/Awning";
+import deployment from "@/deployment.json";
+import { explorerContract } from "@/lib/explorer";
 
 export const metadata: Metadata = {
   title: "Seabe",
-  description: "Turns the time you spend in apps and the AI tokens you use into shares in the companies behind them, from one family pot.",
+  description:
+    "Tips go straight to the worker. At the end of the day the workers’ agents meet, agree on a share and buy it together.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en">
       <body>
-        <p className="notice">
-          This is a demo on test networks. The dollars and shares are not real.
-        </p>
         <header className="top">
-          <Link href="/" className="brand">
-            <Awning className="mark" /> Seabe
+          <Link href="/" aria-label="Seabe, home">
+            {/* A plain image: the logo is one small drawing that never changes size. */}
+            <img src="/seabe.svg" alt="Seabe" width={110} height={48} />
           </Link>
-          <nav>
-            <Link href="/">Family</Link>
-            <Link href="/proof">Proof</Link>
-          </nav>
+          <p>Test network. The dollars and shares aren’t real.</p>
         </header>
         <main>{children}</main>
         <footer>
-          Share list and prices from <a href="https://xstocks.fi">xStocks</a>.
+          <p>
+            <a href={explorerContract(deployment.seabe)}>The contract on Stellar</a>
+          </p>
+          <p>
+            Share prices from <a href="https://xstocks.fi">xStocks</a>. Exchange rates by{" "}
+            <a href="https://www.exchangerate-api.com">Exchange Rate API</a>.
+          </p>
         </footer>
       </body>
     </html>

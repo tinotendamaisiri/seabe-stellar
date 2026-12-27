@@ -2,14 +2,6 @@ target/
 node_modules/
 .next/
 .env*
-!.env.example
 test_snapshots/
 .vercel/
 *.tsbuildinfo
-out/
-
-android/.gradle
-android/**/build
-
-ios/**/xcuserdata/
-ios/build/

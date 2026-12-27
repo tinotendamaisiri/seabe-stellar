@@ -1,0 +1,87 @@
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { z } from "zod";
+import { isOutOfCredit } from "./ai";
+import { BadRequest } from "./errors";
+import { REACHES } from "./types";
+import { readWorkers, type Worker } from "./workers";
+
+const dollars = z.number().min(0).max(1000);
+const address = z.string().refine(StrKey.isValidEd25519PublicKey, "Not a Stellar account");
+const text = (max: number) => z.string().trim().min(1).max(max);
+
+export const StreetId = z.string().regex(/^[0-9a-f]{32}$/);
+export const Profile = z.object({
+  name: text(40),
+  work: text(60),
+  where: text(160),
+  goals: text(800),
+  reach: z.enum(REACHES),
+  dailyMax: dollars,
+  keep: dollars,
+});
+export const ActionBody = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("join"),
+    street: StreetId,
+    people: z.array(Profile.extend({ address })).min(1).max(6),
+  }),
+  z.object({ kind: z.literal("limits"), address, dailyMax: dollars, keep: dollars }),
+  z.object({ kind: z.literal("sell"), address, ticker: text(32), shares: z.number().positive() }),
+]);
+export const SignedBody = z.object({
+  draft: z.string(),
+  entries: z.array(z.string()).min(1).max(6),
+});
+export const TipBody = z.object({
+  workers: z.array(address).min(1).max(20),
+  dollars: z.number().min(0.01).max(500),
+});
+
+/** Runs a request and turns whatever goes wrong into a plain sentence. */
+export async function respond(run: () => Promise<unknown>): Promise<Response> {
+  try {
+    return Response.json(await run(), { headers: { "cache-control": "no-store" } });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const [{ path, message }] = error.issues;
+      return Response.json({ error: `${path.join(" ")}: ${message}` }, { status: 400 });
+    }
+    if (error instanceof BadRequest) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
+    console.error(error);
+    return Response.json({ error: apology(error) }, { status: 500 });
+  }
+}
+
+export const apology = (error: unknown): string =>
+  isOutOfCredit(error)
+    ? "The agents have used up this demo’s AI credit, so they can’t think right now."
+    : "Something went wrong on our side. Please try again.";
+
+const SIGNATURE_SECONDS = 600;
+
+/**
+ * The worker whose own device sent this request. The device proves it by
+ * signing the time with the worker's key, which it never sends.
+ */
+export async function onOwnDevice(request: Request, worker: string): Promise<Worker> {
+  const [time, signature] = (request.headers.get("x-seabe-signature") ?? "").split(".");
+  const age = Math.abs(Date.now() / 1000 - Number(time));
+  const isValid =
+    StrKey.isValidEd25519PublicKey(worker) &&
+    Boolean(signature) &&
+    age < SIGNATURE_SECONDS &&
+    Keypair.fromPublicKey(worker).verify(
+      Buffer.from(`seabe:${worker}:${time}`),
+      Buffer.from(signature, "hex"),
+    );
+  if (!isValid) throw new BadRequest("Only this worker’s own phone can do that.", 403);
+  return findWorker(worker);
+}
+
+export async function findWorker(address: string): Promise<Worker> {
+  const [worker] = await readWorkers([address]);
+  if (!worker) throw new BadRequest("Nobody works here under that address.", 404);
+  return worker;
+}

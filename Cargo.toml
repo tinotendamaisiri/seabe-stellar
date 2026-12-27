@@ -2,8 +2,13 @@
 resolver = "2"
 members = ["contracts/*"]
 
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
 [workspace.dependencies]
-soroban-sdk = "29.0.1"
+soroban-sdk = "30.0.0"
 
 [profile.release]
 opt-level = "z"

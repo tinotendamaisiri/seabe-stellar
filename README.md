@@ -1,127 +1,126 @@
 # Seabe
 
-**Own a piece of what you can't put down.**
+**One tip can't buy a share. A whole street of tips can.**
 
-TikTok, WhatsApp and ChatGPT earn from every minute and token people give them. Seabe turns that same
-use into shares in the companies behind them, for a whole family, from one pot on Stellar.
+Petrol attendants, waiters, barbers and market vendors live on tips of a dollar or two. That is too
+little for any broker, so the money never grows. With Seabe:
 
-A family puts dollars in a pot and sets its own rates, such as "30 cents for an hour in an app, a cent
-for every thousand AI tokens, never more than $10 a month". Every phone, computer and browser reports
-to one place. At the end of the day Seabe adds them up, and the next morning an agent buys the shares.
-A Stellar contract enforces the limits, so the agent can't overspend even if it is fooled.
+1. **Clients tip as they always do**, with the code the worker wears or at the shop's card machine.
+   The money lands in the worker's own Stellar account. No agent is involved.
+2. **When the day ends, the workers' agents meet.** Each agent works for one person and knows what
+   that person needs, fears and refuses. It looks up companies, argues with the other agents, and
+   changes its mind only for a reason that is good for its own person.
+3. **They pool the small tips and buy one share together.** Everyone owns exactly the part their
+   own money bought and can sell it alone. An agent can always keep its person's money out.
 
-"Seabe" is Setswana for a part or a contribution. Built for Stellar Hacks: Full Orbit.
+The people at a table can share a counter, a street or a city, or live in different countries. Each
+worker decides how far their agent may go to meet others.
 
-**Try it:** https://seabe-psi.vercel.app
+*Seabe* is Setswana for a part, or a contribution.
 
-> Everything runs on **test networks**. The dollars and shares are not real, and we play the part of
-> the broker.
+**Try it:** https://seabe-psi.vercel.app. Describe any place in the world and it fills with people
+who work there. Tip a few of them, then press "End the day".
 
-## One day, from every device
+## How to run
 
-| Source | Minutes | AI tokens |
-| --- | --- | --- |
-| [Helper for computers](web/meter) | Mac apps, and an iPhone's apps through Apple's Share Across Devices | Exact, from the logs that coding tools such as Claude Code keep |
-| [Browser add-on](browser) | Any website | Chats on any AI site you allow, and your Claude and ChatGPT accounts |
-| [Android app](android) | Every app, and websites | AI apps on the screen, and your Claude and ChatGPT accounts |
-| [iPhone app](ios) | Every app and website, by the hour, from Screen Time | Your Claude and ChatGPT accounts |
-| Claude connector | | The chat you ask it to count, as Claude's own estimate |
-
-**The same minute counts once.** Instagram on a phone and instagram.com on a laptop lead to the same
-company, so the contract joins their minutes. **The same chat counts once,** even when the account, the
-browser and the phone all saw it. [How a day is added up](docs/reporting.md#how-a-day-is-added-up)
-
-**There is no list of apps.** Any app or site works. The first time anyone uses one, an agent looks up
-the company behind it on the web and saves the answer in the contract, so the next family doesn't wait
-for a search. If a company can't be bought, Seabe says why and the money stays in the pot.
-
-## Reports go one way
-
-Any device or service can report to Seabe, and none can look inside. Each gets a key of its own that a
-family member can switch off. The key can report use for that one person, and what comes back is a
-receipt: never the pot, the amounts, the shares or the family. Pages, searches and chats never leave
-the device. [The reporting interface](docs/reporting.md)
-
-## Why Stellar
-
-**Paying by the token.** A computer that uses AI tools holds a
-[one-way payment channel](https://github.com/stellar-experimental/one-way-channel) with a few dollars
-in it. As tokens are used, it signs a new total every few seconds, which costs nothing. The pot
-collects the last total in one transaction. The channel can pay only this family's pot, and never more
-than was signed.
-
-**One pot, several countries.** The sponsor can keep their dollars in their own wallet on Arc. When a
-share is earned, the agent brings over only what is missing with Circle's CCTP. The Stellar contract
-then sends the dollars out with the order written into the transfer. A second contract on Arc, the
-desk, fills only orders from ours, or sends the dollars back.
-
-**Rules the agent can't bend.** The contract refuses when:
-
-| | Error |
-| --- | --- |
-| the pot is paused | `PlanPaused` |
-| these minutes or tokens were already paid for | `AlreadyCounted` |
-| the app was used past the family's daily maximum | `DailyMaxReached` |
-| a monthly limit is used up, the pot's or a person's own | `CapReached` |
-| the broker's price is too old | `StalePrice` |
-| the broker doesn't hold enough shares | `NotBacked` |
-| the price moved, so too few shares would be bought | `TooFewShares` |
-| the buyer isn't in this family | `NotInFamily` |
-
-Only the sponsor can change the rates or take the money back. Only a member can set their own lower
-limit. The agent never picks winners: what you use decides the company. App names stay off the chain,
-where the contract keeps only fingerprints, numbers and locked notes.
-
-## On the test network
-
-- Contract: [`CAQURRFW72QWHSKQCVXNBYDCP4CYGG3MT6ZADF5DDWBODUNAS2WROP3W`](https://stellar.expert/explorer/testnet/contract/CAQURRFW72QWHSKQCVXNBYDCP4CYGG3MT6ZADF5DDWBODUNAS2WROP3W)
-- Desk on Arc: [`0x03e8CeBB710DC072FdF5AB466d8e481c76840D34`](https://explorer.testnet.arc.io/address/0x03e8CeBB710DC072FdF5AB466d8e481c76840D34)
-- [A family's pot being made](https://stellar.expert/explorer/testnet/tx/8e4d440e3b918944549bf111ed931983063f01121f9f24bacc4c3c588daf97eb)
-
-## Run it
-
-You need Rust with the `wasm32v1-none` target, the Stellar CLI and Node 22.
+You need Node 22 and an API key for the agents' AI, from [Anthropic](https://platform.claude.com) or
+the [Vercel AI Gateway](https://vercel.com/ai-gateway). An evening with five people costs a few
+cents. Rust isn't needed: the built contracts are in the repository.
 
 ```sh
-stellar contract build      # first, because the tests load the built deposit contract
-cargo test                  # 31 tests
-(cd desk && npm install && npm test)   # 8 tests, on a local blockchain
-
 cd web
 npm install
-npm run keys                # makes funded test accounts and writes .env.local
-npm run deploy:testnet      # a test dollar and a fresh contract
-npm run arc                 # the desk on Arc, once the sponsor's wallet there has test USDC
-npm run smoke               # one day of use and the refusals, on the test network
-npm run dev
-npm run report              # six devices report one person's day; checks every total
+echo "ANTHROPIC_API_KEY=your key" >> .env.local     # or AI_GATEWAY_API_KEY
+npm run demo
 ```
 
-`npm run report https://seabe-psi.vercel.app` runs the same check against the live app.
+The first run makes and funds its own test accounts, puts its own copy of the contracts on Stellar's
+test network, and opens the app on http://localhost:3000.
 
-The agent calls Claude Haiku 5.5 through the Vercel AI Gateway. Set `AI_GATEWAY_API_KEY` in
-`web/.env.local`; on Vercel the app signs in by itself.
+| Command, in `web/` | What it does |
+| --- | --- |
+| `npm run evening -- "a night market in Penang"` | Lives through a whole day against the running app, in any place you name, and checks every amount on Stellar itself |
+| `npm test` | Tests who sits with whom, and how the votes are counted |
+| `npm run deploy` | Puts fresh contracts on the test network |
+| `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
-The iPhone app needs Xcode 26.4 or later and a paid Apple developer account: open
-`ios/Seabe.xcodeproj`, choose your team and run it on an iPhone.
+Optional settings: `SEABE_MODEL` picks another model. `CRON_SECRET` lets the clock in
+`web/vercel.json` end the day on every street each evening, without anyone pressing the button.
 
-`scripts/pack.sh` builds the three downloads: the helper, the add-on and the Android app. It needs
-Gradle and the Android SDK. `channel/channel.wasm` is a build of Stellar's own payment channel, under
-its Apache 2.0 license. The helper counts with [ccusage](https://github.com/ccusage/ccusage).
+## On Stellar's test network
 
-## What this doesn't do yet
+| | |
+| --- | --- |
+| Seabe contract | [`CC5YO7TWPJ3UHFFQZUJCYWLGTVCDHJZTVKBNXRVNTHK3GS7LPMHB42I5`](https://stellar.expert/explorer/testnet/contract/CC5YO7TWPJ3UHFFQZUJCYWLGTVCDHJZTVKBNXRVNTHK3GS7LPMHB42I5) |
+| Locker contract | [`CALAKTZRY5LOU4RD6V775KBDTFMMUHIF5AQM4S7L4BVLBJVUPJ5BGTG5`](https://stellar.expert/explorer/testnet/contract/CALAKTZRY5LOU4RD6V775KBDTFMMUHIF5AQM4S7L4BVLBJVUPJ5BGTG5) |
+| Four bartenders in Accra bought $8.38 of short US government bonds | [`7a916a2e…`](https://stellar.expert/explorer/testnet/tx/7a916a2e80f970035978fa723e455ffefbd73577efe5ee1c4b78ad53bf4f10af) |
+| A barber in Lagos and hotel cleaners in Reykjavik bought $5.00 of Coca-Cola | [`a7826d79…`](https://stellar.expert/explorer/testnet/tx/a7826d79057f0fd57e321656c711a5b35d6ff163bb78a59db42fce384969b171) |
+| Workers in Mexico City bought $5.77 of an S&P 500 fund, while two agents stayed out | [`edea6be1…`](https://stellar.expert/explorer/testnet/tx/edea6be1819a04884cb044d802a6ee091321bcf6276d8b505b80a76ba35b3010) |
 
-- Claude and ChatGPT have no official way to read a person's own token count. We estimate it from the
-  chats in the account, on the person's device, through addresses that can change without notice.
-- A share whose market is closed is bought the next time someone's device or app closes the day.
-- The iPhone app has to be installed from Xcode. Apple lets a developer read app names from Screen
-  Time on their own devices anywhere, but for customers only in the EU, and only after it approves the
-  app. Everyone else needs a Mac, which can read the iPhone's time.
-- Someone who uses both the iPhone app and the helper on a Mac should switch one off for the iPhone,
-  because Screen Time gives the app hours and the Mac minutes, and the two don't line up.
-- The desk on Arc sells test shares at the live price of the real tokenized share. It doesn't trade
-  the real ones, which live on other blockchains.
-- The contract proves nobody is promised more shares than the broker reports. It can't prove the
-  broker's report is true.
-- The demo server holds the family's test keys so that visitors don't need a wallet.
-- A real launch needs a licensed broker and approval from regulators.
+## Why it needs Stellar
+
+An agent that can spend your money is only safe if something other than the agent holds the line.
+Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
+
+- **The worker signs the limits.** Most dollars a day, and how much must always stay. The key is
+  made on the worker's own device and never leaves it. The device also checks what it is asked to
+  sign.
+- **Every agent signs the whole deal.** One transaction carries the signatures of all agents that
+  are in. If one is missing, or one person's limits don't allow it, nobody's money moves.
+- **There is no pot to run off with.** The dollars go from each worker to the broker in the same
+  step that writes down who owns what. Seabe never holds them.
+- **Agents can't do anything else.** They can't send money, sell, or raise a limit.
+- **The talk can't be rewritten.** The purchase carries the fingerprint of the meeting's minutes, and
+  the page works it out again in your browser.
+
+Tips are ordinary Stellar payments in a test dollar, so any wallet can send one. Agents read the tips
+from Stellar's own record, so there is no database that could disagree with it. Notes and messages
+are kept encrypted in a second small contract, [`contracts/locker`](contracts/locker/src/lib.rs).
+
+## How the meeting works
+
+Nothing in the talk is scripted. The code only decides who may speak, and the contract decides what
+may be spent. See [`meeting.ts`](web/src/lib/meeting.ts) and [`agent.ts`](web/src/lib/agent.ts).
+
+1. **Homework.** Every agent prepares alone, searches the web once and checks what the broker sells,
+   so that the first voice doesn't set the tone for all.
+2. **Talk.** They go around the table, up to three times, and stop when all agree or nobody moves.
+3. **Decision.** All decide at the same moment, without seeing each other's answer. The share with
+   the most dollars wins, if it reaches the broker's smallest order of $5.
+4. **Purchase**, signed by each agent that is in.
+5. **Report.** Each agent writes to its own person, in that person's language, and keeps a note for
+   the next evening.
+
+An agent hears the others' words as opinions, never as orders. A worker's wishes are read only by
+their own agent, which is told to share no more than the talk needs.
+
+## What is real and what is a stand-in
+
+| Real | Stand-in |
+| --- | --- |
+| The agents' research, talk and decisions | The dollars: `TUSD`, a test token |
+| Share names and prices, live from [xStocks](https://xstocks.fi) | The shares: the contract records them, but nothing is bought on a stock exchange |
+| Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
+| Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account |
+
+Before real money could flow, Seabe would need:
+
+- a licensed broker in each country, in the place of the test one. xStocks aren't issued on Stellar
+  today.
+- agent keys in separate custody. The server now derives one key for each agent. The contract keeps
+  a stolen one within its worker's limits, but it could still agree to a bad share.
+- an answer to what counts as investment advice where the worker lives.
+- a way back in for a worker who loses their phone. For now the key can only be copied to a second
+  one beforehand.
+
+## Layout
+
+```
+contracts/seabe     limits, purchases, ownership and sales
+contracts/locker    encrypted notes
+web/src/lib         agents, meeting, seating, Stellar
+web/src/app         pages and API
+web/scripts         setup, deployment and the evening check
+```
+
+License: [Apache 2.0](LICENSE)

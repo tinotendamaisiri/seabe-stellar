@@ -6,16 +6,15 @@
     "node": "22.x"
   },
   "scripts": {
+    "demo": "npm run setup && next dev",
+    "setup": "tsx scripts/keys.ts && tsx scripts/setup.ts",
+    "deploy": "tsx scripts/deploy.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
-    "keys": "tsx scripts/keys.ts",
-    "deploy:testnet": "tsx scripts/deploy.ts",
-    "smoke": "tsx scripts/smoke.ts",
-    "arc": "tsx scripts/arc-setup.ts",
-    "apps": "tsx scripts/apps.ts",
-    "report": "tsx scripts/report.ts"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --test src/lib/*.test.ts",
+    "evening": "tsx scripts/evening.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -24,16 +23,18 @@
     "@stellar/stellar-sdk": "^17.5.0",
     "@vercel/oidc": "^6.0.8",
     "next": "^16.5.3",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "viem": "^2.58.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
-  }
+  },
+  "license": "Apache-2.0"
 }

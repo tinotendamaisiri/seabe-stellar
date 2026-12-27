@@ -1,29 +1,25 @@
-/** Makes the test accounts, funds the Stellar ones, and writes .env.local. */
+/** Makes funded test accounts and writes them to .env.local. Never changes keys that are there. */
 import { randomBytes } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
-import { generatePrivateKey, privateKeyToAddress } from "viem/accounts";
 
-if (existsSync(".env.local")) {
-  console.error(".env.local already exists, so nothing was changed.");
-  process.exit(1);
+const FILE = ".env.local";
+const ACCOUNTS = ["DEPLOYER", "ISSUER", "SPONSOR", "BROKER", "AGENT"];
+
+const current = existsSync(FILE) ? readFileSync(FILE, "utf8").trimEnd() : "";
+const has = (name: string) => new RegExp(`^${name}=`, "m").test(current);
+const added = await Promise.all(
+  ACCOUNTS.map((role) => `${role}_SECRET`)
+    .filter((name) => !has(name))
+    .map(async (name) => {
+      const pair = Keypair.random();
+      const reply = await fetch(`https://friendbot.stellar.org?addr=${pair.publicKey()}`);
+      if (!reply.ok) throw new Error(`Could not fund ${name}: ${reply.status}`);
+      return `${name}=${pair.secret()}`;
+    }),
+);
+if (!has("RECEIPT_KEY")) added.push(`RECEIPT_KEY=${randomBytes(32).toString("hex")}`);
+if (added.length > 0) {
+  writeFileSync(FILE, `${[current, ...added].filter(Boolean).join("\n")}\n`, { mode: 0o600 });
 }
-const lines = await Promise.all(
-  ["DEPLOYER", "ISSUER", "SPONSOR", "BROKER", "AGENT"].map(async (name) => {
-    const pair = Keypair.random();
-    const reply = await fetch(`https://friendbot.stellar.org?addr=${pair.publicKey()}`);
-    if (!reply.ok) throw new Error(`Could not fund ${name}: ${reply.status}`);
-    return `${name}_SECRET=${pair.secret()}`;
-  }),
-);
-const sponsorOnArc = generatePrivateKey();
-lines.push(
-  `SPONSOR_ARC_KEY=${sponsorOnArc}`,
-  `AGENT_ARC_KEY=${generatePrivateKey()}`,
-  `BROKER_ARC_KEY=${generatePrivateKey()}`,
-);
-lines.push(`RECEIPT_KEY=${randomBytes(32).toString("hex")}`, "AI_GATEWAY_API_KEY=");
-writeFileSync(".env.local", `${lines.join("\n")}\n`, { mode: 0o600 });
-console.log("Wrote .env.local. Add your AI_GATEWAY_API_KEY to it.");
-console.log("To pay from another blockchain, get test USDC on Arc from https://faucet.circle.com for");
-console.log(`${privateKeyToAddress(sponsorOnArc)}, then run "npm run arc".`);
+console.log(added.length > 0 ? `Added ${added.length} test keys to ${FILE}.` : "The keys are there.");

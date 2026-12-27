@@ -3,7 +3,7 @@
 import { showShares, showUsd } from "@/lib/money";
 import type { Line, Seat, Verdict } from "@/lib/types";
 import type { Progress } from "./Meeting";
-import { Whirl } from "./Whirl";
+import { type Card, Whirl } from "./Whirl";
 
 type Props = {
   me: string;
@@ -150,27 +150,44 @@ function Stage({ me, progress, stands }: { me: string; progress: Progress; stand
   const talking = verdict || bought ? undefined : lines.at(-1)?.who;
   const samples = seats.filter((seat) => seat.isSample).map((seat) => seat.name);
 
-  const groups = seats.map((seat) => {
+  /** What someone puts in, going by the last thing that is known. */
+  const dollarsOf = ({ who, canSpend }: Seat) => {
+    if (bought) return bought.parts.find((part) => part.who === who)?.amount ?? 0;
+    const decision = decisions.find((d) => d.who === who);
+    if (decision && leading) return decision.amounts[leading] ?? 0;
+    return stands.get(who)?.upTo || canSpend;
+  };
+  const isSettled = Boolean(bought || verdict);
+  const groups = seats.map((seat) => ({
+    count: headsOf(seat),
+    isMe: seat.who === me,
+    isIn: isSettled ? dollarsOf(seat) > 0 : Boolean(leading) && stands.get(seat.who)?.backs?.id === leading,
+    isTalking: speaking.has(seat.who) || talking === seat.who,
+  }));
+  const cards = seats.map((seat): Card => {
+    const [isMe, heads, dollars] = [seat.who === me, headsOf(seat), dollarsOf(seat)];
     const line = stands.get(seat.who);
+    const wants = line?.backs ? `${line.backs.name}${line.wants ? `: ${line.wants}` : ""}` : "";
+    const many = heads > 1 ? " together" : "";
     return {
-      count: headsOf(seat),
-      isMe: seat.who === me,
-      isIn: bought
-        ? bought.parts.some((part) => part.who === seat.who)
-        : Boolean(line?.backs && line.backs.id === leading),
-      isTalking: speaking.has(seat.who) || talking === seat.who,
+      name: isMe ? "You" : `${heads > 1 ? `One of ${seat.name}` : seat.name}, ${seat.place.city}`,
+      money: isSettled
+        ? dollars > 0 ? `${showUsd(dollars)} in the pool${many}` : "Kept the money out"
+        : `Up to ${showUsd(dollars)}${many}`,
+      wants: wants && `${isMe ? "Your" : "Their"} agent ${isSettled ? "wanted" : "wants"} ${wants}`,
+      isSample: Boolean(seat.isSample),
     };
   });
-  const decided = leading && decisions.find((d) => d.who === me)?.amounts[leading];
-  const mine = decided || stands.get(me)?.upTo || seats.find((seat) => seat.who === me)?.canSpend || 0;
+  const mine = seats.find((seat) => seat.who === me);
 
   return (
     <>
       <Whirl
         groups={groups}
+        cards={cards}
         sum={showUsd(bought?.total ?? verdict?.total ?? lead?.[1].dollars ?? 0)}
         about={share?.name ?? lead?.[1].name ?? ""}
-        mine={`You ${showUsd(mine)}`}
+        mine={mine ? `You ${showUsd(dollarsOf(mine))}` : ""}
       />
       {samples.length > 0 && <small className="samples">Sample people: {samples.join(", ")}</small>}
     </>

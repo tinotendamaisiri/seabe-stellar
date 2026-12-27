@@ -271,6 +271,19 @@ body:has(.scene) .nav img { filter: invert(1); }
 .whirl .pool strong { font: 500 7.4cqw/1 var(--display); letter-spacing: -0.03em; color: var(--white); font-variant-numeric: tabular-nums; }
 .whirl .pool span { font-weight: 600; color: var(--yellow); }
 .whirl .mine { top: 98.2%; font-weight: 600; color: var(--yellow); }
+/* A finger may bend the strings sideways and still scroll the page. */
+.whirl { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.whirl .pool, .whirl .mine, .whirl .person { pointer-events: none; }
+.whirl .person { position: absolute; z-index: 2; width: max-content; max-width: 230px; display: grid; gap: 3px; padding: 12px 16px; border-radius: 18px; background: var(--white); color: var(--ink); text-align: left; font-size: 14px; line-height: 1.35; }
+.whirl .person { top: var(--y); left: var(--x); transform: translate(22px, -50%); }
+.whirl .person.left { transform: translate(calc(-100% - 22px), -50%); }
+.whirl .person.low { translate: 0 -38%; }
+@media (max-width: 1179px) {
+  .whirl .person, .whirl .person.left { left: 50%; width: 270px; max-width: 100%; translate: none; transform: translateX(-50%); padding: 10px 16px; font-size: 13px; }
+  .whirl .person.low { top: 0; translate: none; }
+  .whirl .person.high { top: auto; bottom: 0; }
+}
+.whirl .person small { font-weight: 400; color: var(--quiet); }
 .samples { color: #b5b5b5; }
 .caption { min-height: 130px; display: grid; justify-items: center; align-content: start; }
 .caption blockquote { margin: 0; max-width: 680px; display: grid; gap: 10px; animation: arrive 0.5s ease; }

@@ -105,10 +105,7 @@ export function CreateAccount() {
             <ReachField value="world" />
           </div>
         </details>
-        <div className="row">
-          <button disabled={busy !== null}>Create my account</button>
-          <Link href="/sample">Just looking? See a sample street</Link>
-        </div>
+        <button disabled={busy !== null}>Create my account</button>
         {busy && <p className="working" role="status">{busy}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </form>

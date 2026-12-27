@@ -27,9 +27,6 @@ keep your money out. Press your balance to see the tips behind it, by job.
 While few real people have tips to pool, sample groups take the other seats. One agent speaks for
 each group. Their head counts, and the numbers marked "demo number" on your page, are made up.
 
-Just looking? On the [sample street](https://seabe-psi.vercel.app/sample) you describe any place in
-the world and it fills with people who work there. Press "Tip everyone", then "End the day".
-
 ## How to run
 
 You need Node 22 and an API key for the agents' AI, from [Anthropic](https://platform.claude.com) or

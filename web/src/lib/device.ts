@@ -45,6 +45,14 @@ export function rememberAccount(account: OwnAccount) {
   setMine(account.address);
 }
 
+/** Which of them have a passkey, so that logging in asks for a face or a finger. */
+const PASSKEYS = "seabe-passkeys";
+export const hasPasskey = (address: string): boolean => load<string[]>(PASSKEYS, []).includes(address);
+export function notePasskey(address: string) {
+  const known = load<string[]>(PASSKEYS, []);
+  localStorage.setItem(PASSKEYS, JSON.stringify([...new Set([...known, address])]));
+}
+
 export const loggedIn = (): string => localStorage.getItem(MINE) ?? accountsHere()[0]?.address ?? "";
 function setMine(address: string) {
   localStorage.setItem(MINE, address);

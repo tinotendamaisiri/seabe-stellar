@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { accountsHere, type OwnAccount } from "@/lib/device";
+import { accountsHere, hasPasskey, type OwnAccount } from "@/lib/device";
 import { addPasskey, type Code, codeInLink, logIn, openWithCode } from "@/lib/handover";
 import { useTask } from "./useTask";
 
@@ -11,12 +11,12 @@ import { useTask } from "./useTask";
 export function LogInForm() {
   const router = useRouter();
   const { busy, error, run } = useTask();
-  const [mine, setMine] = useState<OwnAccount[]>([]);
+  const [known, setKnown] = useState<OwnAccount>();
   const [code, setCode] = useState<Code | null>(null);
   const [opened, setOpened] = useState("");
   useEffect(() => {
     const read = () => {
-      setMine(accountsHere());
+      setKnown(accountsHere()[0]);
       setCode((before) => codeInLink() ?? before);
     };
     read();
@@ -72,18 +72,26 @@ export function LogInForm() {
     );
   }
 
+  // One button: the account that was open here last, or whichever the passkey opens.
+  const logInTo = (account?: OwnAccount) =>
+    run("Opening your account…", async () => {
+      if (account && !hasPasskey(account.address)) return enter(account.address);
+      enter(await logIn(account ? "That didn’t work. Please try again." : "No Seabe account found on this device."));
+    });
+
   return (
     <div className="login">
       <h1>Log in</h1>
-      {mine.map(({ address, name }) => (
-        <Link key={address} className="button plain" href={`/w/${address}`}>
-          Open {name}’s account
-        </Link>
-      ))}
-      <button disabled={busy !== null} onClick={() => run("Opening your account…", async () => enter(await logIn()))}>
-        Use your face or fingerprint
+      <button disabled={busy !== null} onClick={() => logInTo(known)}>
+        {known ? `Log in as ${known.name}` : "Use your face or fingerprint"}
       </button>
-      <Link href="/#try">Create your account</Link>
+      {known ? (
+        <button className="link" disabled={busy !== null} onClick={() => setKnown(undefined)}>
+          Not {known.name}?
+        </button>
+      ) : (
+        <Link href="/#try">Create your account</Link>
+      )}
       {status}
     </div>
   );

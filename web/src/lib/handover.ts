@@ -1,7 +1,7 @@
 "use client";
 
 import { Keypair } from "@stellar/stellar-sdk";
-import { call, keep, keyOf } from "./device";
+import { call, keep, keyOf, notePasskey } from "./device";
 import { makePasskey, readPasskey } from "./passkey";
 import type { AccountView } from "./types";
 
@@ -84,16 +84,20 @@ export async function addPasskey(address: string, name: string): Promise<void> {
   if (!passkey) throw new Error("Your phone didn’t save it. You can still use your account here.");
   const sealed = await seal(keyOf(address), passkey.rawSecretKey());
   await call(`logins/${passkey.publicKey()}`, "PUT", { sealed }, passkey);
+  notePasskey(address);
 }
 
 /** Logs in with a passkey: the account's own, or one that was added on another device. */
-export async function logIn(): Promise<string> {
+export async function logIn(failure: string): Promise<string> {
   const passkey = await readPasskey();
+  if (!passkey) throw new Error(failure);
   const { sealed } = await call<{ sealed: string | null }>(
     `logins/${passkey.publicKey()}`,
     "GET",
     undefined,
     passkey,
   );
-  return open(sealed ? await unseal(sealed, passkey.rawSecretKey()) : passkey);
+  const address = await open(sealed ? await unseal(sealed, passkey.rawSecretKey()) : passkey);
+  notePasskey(address);
+  return address;
 }

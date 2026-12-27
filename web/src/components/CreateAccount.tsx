@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
-import { act, keep, newKeys, rememberAccount } from "@/lib/device";
+import { act, keep, newKeys, notePasskey, rememberAccount } from "@/lib/device";
 import { makePasskey } from "@/lib/passkey";
 import type { Reach } from "@/lib/types";
 import { LogIn } from "./LogIn";
@@ -34,6 +34,7 @@ export function CreateAccount() {
     const key = await makePasskey(name);
     if (!key) return newKeys(1)[0];
     keep([key]);
+    notePasskey(key.publicKey());
     return key.publicKey();
   }
 

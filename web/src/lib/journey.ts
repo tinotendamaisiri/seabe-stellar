@@ -11,7 +11,7 @@ import type { Worker } from "./workers";
 type Sent = { from: ChainId; hash: Hex };
 
 /** LayerZero and Axelar wait until Ethereum can no longer take the transaction back. */
-const LANE_SECONDS = 25 * 60;
+const LANE_SECONDS = 30 * 60;
 
 export type Traveller = { worker: Worker; purse: Abroad; dollars: number };
 
@@ -21,6 +21,12 @@ async function obey(id: ChainId, { abroad }: Worker) {
   if (!signed) throw new Error(`No rules signed for ${id}`);
   const { version } = await rulesOn(id, abroad.address);
   if (version < signed.rules.version) await enforce(id, abroad.address, signed);
+}
+
+/** The network can drop a transaction when it is busy. Circle takes each message once, so trying again is safe. */
+async function landSurely(id: ChainId, hash: Hex): Promise<string> {
+  const message = await vouched(id, hash, 120);
+  return land(message).catch(() => land(message));
 }
 
 /** Has the agent ask for dollars on one chain. The contract there decides. */
@@ -57,7 +63,7 @@ export async function* bringAll(travellers: Traveller[], decision: Hex): AsyncGe
         await save([], [{ kind: "trips", about: worker.address, value: { from: leg.id, hash } satisfies Sent }]);
         const landed = isLane(leg.id)
           ? await docked(worker.address, since, LANE_SECONDS)
-          : await land(await vouched(leg.id, hash, 120));
+          : await landSurely(leg.id, hash);
         tell({ ...trip, landed: explorerTx(landed) });
       } catch (error) {
         console.error(error);

@@ -6,7 +6,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { Address, BASE_FEE, contract, hash, Keypair, nativeToScVal, Networks, Operation, rpc, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import { pad } from "viem";
+import { getAddress, pad } from "viem";
 import { AXELAR, type ChainId, LAYERZERO, STELLAR_USDC } from "../src/lib/chains";
 
 process.loadEnvFile(".env.local");
@@ -30,12 +30,12 @@ async function send(source: Keypair, operation: xdr.Operation) {
   if (done.status !== "SUCCESS") throw new Error(`${done.status}: ${sent.hash}`);
 }
 
-/** Tells the dock which contract on Ethereum to believe. */
+/** Tells the dock which contract on Ethereum to believe. Axelar writes addresses with capitals. */
 export async function nameLane(id: ChainId, lane: `0x${string}`) {
   const [method, ...args] =
     id === "layerzero"
       ? ["set_layerzero", nativeToScVal(LAYERZERO.ethereum.id, { type: "u32" }), nativeToScVal(Buffer.from(pad(lane).slice(2), "hex"))]
-      : ["set_axelar", nativeToScVal(AXELAR.ethereum.name), nativeToScVal(lane)];
+      : ["set_axelar", nativeToScVal(AXELAR.ethereum.name), nativeToScVal(getAddress(lane))];
   await send(
     keyOf("DEPLOYER"),
     Operation.invokeContractFunction({ contract: saved().dock, function: method as string, args: args as xdr.ScVal[] }),

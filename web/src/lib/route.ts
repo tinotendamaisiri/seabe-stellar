@@ -117,19 +117,26 @@ export async function moveFor(id: ChainId, worker: Address, account: string, dol
   const amount = toUnits(dollars);
   const signature = await signMove(evmAgent(account), place, { worker, amount, decision });
   const call: Call = { address: place.route, abi, functionName: "move", args: [worker, amount, decision, signature] };
-  try {
-    const hash = await pay(id, call);
-    const { status } = await settled(id, hash);
-    if (status !== "success") throw new Error(`${id}: ${hash} failed`);
-    return { hash };
-  } catch (error) {
-    const reverted = error instanceof BaseError && error.walk((e) => e instanceof ContractFunctionRevertedError);
-    const { errorName, args } = (reverted as ContractFunctionRevertedError | false) && (reverted as ContractFunctionRevertedError).data || {};
-    if (errorName !== "OverLimit") throw error;
-    const [asked, left] = args as [bigint, bigint];
-    const hash = await pay(id, { ...call, gas: REFUSED_GAS });
-    await settled(id, hash);
-    return { hash, refused: { asked: fromUnits(asked), left: fromUnits(left) } };
+  for (let tries = 1; ; tries++) {
+    try {
+      const hash = await pay(id, call);
+      const { status } = await settled(id, hash);
+      if (status !== "success") throw new Error(`${id}: ${hash} failed`);
+      return { hash };
+    } catch (error) {
+      const reverted = error instanceof BaseError && error.walk((e) => e instanceof ContractFunctionRevertedError);
+      const { data, reason = "" } = (reverted || {}) as Partial<ContractFunctionRevertedError>;
+      if (data?.errorName === "OverLimit") {
+        const [asked, left] = data.args as [bigint, bigint];
+        const hash = await pay(id, { ...call, gas: REFUSED_GAS });
+        await settled(id, hash);
+        return { hash, refused: { asked: fromUnits(asked), left: fromUnits(left) } };
+      }
+      // A public node can be a block behind, and not know yet what the worker signed.
+      const isBehind = data?.errorName === "NoRules" || reason.includes("allowance");
+      if (!isBehind || tries === 5) throw error;
+      await new Promise((r) => setTimeout(r, 4000));
+    }
   }
 }
 

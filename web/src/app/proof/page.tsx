@@ -5,8 +5,8 @@ import { showUsd } from "@/lib/money";
 import { readProof, type Row } from "@/lib/proof";
 
 export const metadata: Metadata = { title: "Proof | Seabe" };
-/** Read again from the chains at most once a minute, however many people look. */
-export const revalidate = 60;
+/** Read when someone looks, not while the site is built. */
+export const dynamic = "force-dynamic";
 
 /** How many moves show before someone asks for the rest. */
 const FIRST = 40;

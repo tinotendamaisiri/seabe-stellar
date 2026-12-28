@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { type Address, parseAbiItem } from "viem";
 import route from "../route.json";
 import { type ChainId, CHAINS } from "./chains";
@@ -33,33 +34,49 @@ const MOVED = parseAbiItem(
 );
 /** Public nodes answer for only so many blocks at a time. */
 const BLOCKS = 9_000n;
+const NEWEST = 3n;
+
+type Found = { worker: Address; units: string };
+
+async function movesIn(id: ChainId, fromBlock: bigint, toBlock: bigint): Promise<Found[]> {
+  const logs = await reader(id).getLogs({ address: placeOf(id).route, event: MOVED, fromBlock, toBlock });
+  return logs.map(({ args }) => ({ worker: args.worker!, units: String(args.amount) }));
+}
+
+/** Old blocks never change, so nobody has to ask for them twice. */
+const oldMovesIn = unstable_cache(
+  (id: ChainId, route: Address, from: number) => movesIn(id, BigInt(from), BigInt(from) + BLOCKS - 1n),
+  ["moves"],
+);
 
 /** Counts the moves on the chain itself, not in our own records. */
 async function countOn(id: ChainId): Promise<Proof["chains"][number]> {
-  const chain = reader(id);
   const address: Address = placeOf(id).route;
   const from = BigInt((route.since as Partial<Record<ChainId, number>>)[id] ?? 0);
-  const last = await chain.getBlockNumber();
+  // The next node we ask may not have the very newest blocks yet.
+  const last = (await reader(id).getBlockNumber()) - NEWEST;
   const starts: bigint[] = [];
   for (let start = from; start <= last; start += BLOCKS) starts.push(start);
   const found = await Promise.all(
-    starts.map((fromBlock) => {
-      const end = fromBlock + BLOCKS - 1n;
-      return chain.getLogs({ address, event: MOVED, fromBlock, toBlock: end < last ? end : last });
-    }),
+    starts.map((start) =>
+      start + BLOCKS <= last ? oldMovesIn(id, address, Number(start)) : movesIn(id, start, last),
+    ),
   );
   const moves = found.flat();
   return {
     ...{ id, name: CHAINS[id].name, by: CHAINS[id].by, url: `${CHAINS[id].explorer}/address/${address}`, moves: moves.length },
-    people: new Set(moves.map(({ args }) => args.worker)).size,
-    dollars: fromUnits(moves.reduce((sum, { args }) => sum + (args.amount ?? 0n), 0n)),
+    people: new Set(moves.map(({ worker }) => worker)).size,
+    dollars: fromUnits(moves.reduce((sum, { units }) => sum + BigInt(units), 0n)),
   };
 }
 
 /** A read from Stellar holds only so much at once. */
 const AT_ONCE = 5;
 
-export async function readProof(): Promise<Proof> {
+/** Read again from the chains at most once a minute, however many people look. */
+export const readProof = unstable_cache(collectProof, ["proof"], { revalidate: 60 });
+
+async function collectProof(): Promise<Proof> {
   const ids = [...new Set(await recallList<string>("trips", "all"))];
   const groups = Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, i) => ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
   const [meetings, chains] = await Promise.all([

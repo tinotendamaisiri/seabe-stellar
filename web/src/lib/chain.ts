@@ -168,7 +168,7 @@ export const send = (role: Role, operations: Approved[], isContractCall = false)
   withCourier(async (courier) => {
     const key = keyFor(role);
     const builder = new TransactionBuilder(await accountOf(courier), {
-      fee: BASE_FEE,
+      fee: String(Number(BASE_FEE) * 20),
       networkPassphrase: NETWORK,
     }).setTimeout(60);
     for (const operation of operations) builder.addOperation(operation(key.publicKey()));

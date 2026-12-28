@@ -28,6 +28,7 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
   const stands = latest(lines);
   const now = lines.at(-1);
   const talker = seats.find((seat) => seat.who === now?.who);
+  const mine = decisions.find(({ who }) => who === me);
   const part = bought?.parts.find(({ who }) => who === me);
   const isOver = bought !== null || ending !== "";
   const nameOf = (seat: Seat) => (seat.who === me ? "You" : seat.name);
@@ -51,7 +52,7 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
       )}
 
       {verdict && !ending && (
-        <Reason verdict={verdict} dollars={decisions.find((d) => d.who === me)?.amounts[verdict.share.id] ?? 0} />
+        <Reason verdict={verdict} dollars={mine?.amounts[verdict.share.id] ?? 0} />
       )}
       {bought && (
         <div className="bought">
@@ -67,6 +68,7 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
           <a href={bought.url}>See the purchase on Stellar</a>
         </div>
       )}
+      {(verdict || isOver) && mine?.ai && <p className="ai">Your agent ran on {mine.ai}.</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
       {stands.size > 0 && (

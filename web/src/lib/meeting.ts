@@ -1,5 +1,5 @@
 import deployment from "../deployment.json";
-import { type Brief, decide, open, prepare, report, speak, type Table } from "./agent";
+import { type Brief, decide, open, prepare, report, speak, type Table, whatRan } from "./agent";
 import { isOutOfCredit } from "./ai";
 import { explorerTx, shortWallet } from "./explorer";
 import { Refusal, write } from "./chain";
@@ -71,7 +71,7 @@ export async function* endDay(
         const isReady = known.kind !== "own" || known.rules !== undefined;
         const canSpend = isReady ? allowed(portionOf(earned.dollars, known.rules), left) : 0;
         const diary = diaries.get(address)!;
-        const brief: Brief = { worker, diary, tips: earned, canSpend, holdings, mandate: "" };
+        const brief: Brief = { worker, diary, tips: earned, canSpend, holdings, mandate: "", ran: new Set() };
         return { place, reach, brief };
       }),
   );
@@ -198,7 +198,7 @@ async function* openings(table: Table, lines: Line[]): AsyncGenerator<Step> {
 async function prepareAndOpen(brief: Brief, table: Table): Promise<Line | null> {
   const { worker } = brief;
   // Samples have no private life to keep off the table.
-  brief.mandate = worker.kind === "sample" ? worker.goals : (await attempt(prepare(worker))) || NO_MANDATE;
+  brief.mandate = worker.kind === "sample" ? worker.goals : (await attempt(prepare(brief))) || NO_MANDATE;
   return attempt(open(brief, table));
 }
 
@@ -238,7 +238,7 @@ async function collect(table: Table, lines: Line[], choices: Share[]): Promise<D
       const amounts = Object.entries(decision.amounts).map(
         ([id, dollars]) => [id, allowed(dollars, brief.canSpend)] as const,
       );
-      return { ...decision, amounts: Object.fromEntries(amounts) };
+      return { ...decision, amounts: Object.fromEntries(amounts), ai: whatRan(brief) };
     }),
   );
 }

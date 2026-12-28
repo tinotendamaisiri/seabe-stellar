@@ -37,6 +37,9 @@ type Question<S extends z.ZodType> = {
   model?: string;
 };
 
+/** `model` is the AI that really answered. */
+type Answer<S extends z.ZodType> = { value: z.infer<S>; sources: Source[]; model: string };
+
 /** Rounds of looking things up before it has to answer. */
 const MAX_LOOKUPS = 5;
 /** Tries after that, if its answer doesn't fit. */
@@ -46,7 +49,7 @@ const ANSWER = "answer";
 /** Asks one question. If the AI that someone picked can't answer, the usual one does. */
 export async function ask<S extends z.ZodType>(
   question: Question<S>,
-): Promise<{ value: z.infer<S>; sources: Source[] }> {
+): Promise<Answer<S>> {
   const [usual] = models();
   const { model = usual.id } = question;
   try {
@@ -66,7 +69,7 @@ export async function ask<S extends z.ZodType>(
 async function askOne<S extends z.ZodType>(
   question: Question<S>,
   model: string,
-): Promise<{ value: z.infer<S>; sources: Source[] }> {
+): Promise<Answer<S>> {
   const { schema, system, prompt, tools = [] } = question;
   const { client, extra } = await connect();
   const sources = new Map<string, Source>();
@@ -100,7 +103,9 @@ async function askOne<S extends z.ZodType>(
     const answered = final && schema.safeParse(final.input);
     // An answer that comes along with a lookup was written before its result was known.
     const isEarly = calls.length > 1 && calls.some((call) => tools.some((t) => t.name === call.name));
-    if (answered?.success && !isEarly) return { value: answered.data, sources: [...sources.values()] };
+    if (answered?.success && !isEarly) {
+      return { value: answered.data, sources: [...sources.values()], model };
+    }
 
     messages.push({ role: "assistant", content: reply.content });
     messages.push({

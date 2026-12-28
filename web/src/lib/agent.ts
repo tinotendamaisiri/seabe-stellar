@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ask, type Tool } from "./ai";
 import { headlines } from "./market";
 import { cents, showLocal, showUsd } from "./money";
+import { models } from "./models";
 import { orders } from "./orders";
 import { bannedIn, namedIn } from "./rules";
 import { searchShares, shareNamed, sharesNamed } from "./shelf";
@@ -22,9 +23,30 @@ export type Brief = {
   /** What the worker's limits leave for tonight. */
   canSpend: number;
   holdings: Holding[];
+  /** The AIs that have answered for this agent tonight. */
+  ran: Set<string>;
 };
 
 export type Table = { briefs: Brief[]; minimum: number; rates: Record<string, number> };
+
+/** Asks the AI that the worker picked, and keeps note of the one that answered. */
+async function think<S extends z.ZodType>(brief: Brief, question: Omit<Parameters<typeof ask<S>>[0], "model">) {
+  const reply = await ask<S>({ ...question, model: brief.worker.model });
+  brief.ran.add(reply.model);
+  return reply;
+}
+
+/** What ran this agent, by name. Says so if another AI had to step in for the one its person picked. */
+export function whatRan({ worker, ran }: Brief): string {
+  const nameOf = (id: string) => models().find((model) => model.id === id)?.name ?? id;
+  const picked = worker.model ?? models()[0].id;
+  const others = [...ran].filter((id) => id !== picked).map(nameOf);
+  if (others.length === 0) return nameOf(picked);
+  const failed = `${nameOf(picked)} didn’t answer`;
+  return ran.has(picked)
+    ? `${nameOf(picked)}, with ${others.join(" and ")} where ${failed}`
+    : `${others.join(" and ")}, because ${failed}`;
+}
 
 const findShare: Tool = {
   name: "find_share",
@@ -157,9 +179,9 @@ async function toLine(
 }
 
 /** Before going to the table: what the agent will carry there of its person's own words. */
-export async function prepare(worker: Worker): Promise<string> {
-  const { value } = await ask({
-    model: worker.model,
+export async function prepare(brief: Brief): Promise<string> {
+  const { worker } = brief;
+  const { value } = await think(brief, {
     schema: z.object({
       mandate: z.string().describe("Two to four short sentences, in English, about 'your person'."),
     }),
@@ -182,8 +204,7 @@ export async function prepare(worker: Worker): Promise<string> {
 /** Before anyone has spoken: each agent does its homework alone and brings an idea. */
 export async function open(brief: Brief, table: Table): Promise<Line> {
   const { name } = brief.worker;
-  const reply = await ask({
-    model: brief.worker.model,
+  const reply = await think(brief, {
     schema: Turn,
     system: character(brief, table, "the table"),
     tools: [findShare, readNews],
@@ -206,8 +227,7 @@ export async function open(brief: Brief, table: Table): Promise<Line> {
 
 /** One turn in the talk, after hearing everyone so far. */
 export async function speak(brief: Brief, table: Table, lines: Line[]): Promise<Line> {
-  const reply = await ask({
-    model: brief.worker.model,
+  const reply = await think(brief, {
     schema: Turn,
     system: character(brief, table, "the table"),
     tools: [findShare, readNews],
@@ -243,7 +263,6 @@ export async function decide(
   const wanted = allowed.filter((id) => named.has(id));
   const votes = wanted.length > 0 ? wanted : allowed.length > 0 ? allowed : ids;
   const question = {
-    model: worker.model,
     schema: z.object({
       why: z
         .string()
@@ -265,14 +284,14 @@ export async function decide(
       "voted for another. If your person refuses to own one of them, name it, and none of their money " +
       `goes there. This signs for ${worker.name}, so it must be right for them.`,
   };
-  let { value } = await ask(question);
+  let { value } = await think(brief, question);
   const stand = lines.findLast((line) => line.who === worker.address);
   if (stand?.backs && stand.upTo > 0 && value.dollars <= 0) {
     // It may have changed its mind, or slipped. Someone's money hangs on it, so it is asked again.
     const check =
       `\n\nA moment ago you were for ${stand.backs.name} with up to ${showUsd(stand.upTo)}, and now you ` +
       "wrote 0. If you mean to stay out, write 0 again. If not, write the dollars.";
-    ({ value } = await ask({ ...question, prompt: question.prompt + check }));
+    ({ value } = await think(brief, { ...question, prompt: question.prompt + check }));
   }
   return {
     who: worker.address,
@@ -292,8 +311,7 @@ export async function report(
 ): Promise<{ message: string; note: string }> {
   const { worker } = brief;
   const mine = decisions.find((d) => d.who === worker.address);
-  const { value } = await ask({
-    model: worker.model,
+  const { value } = await think(brief, {
     schema: z.object({
       message: z
         .string()

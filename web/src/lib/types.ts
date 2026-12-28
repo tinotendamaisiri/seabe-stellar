@@ -108,6 +108,8 @@ export type Decision = {
   /** What goes into each share it can live with, if that one wins. */
   amounts: Record<string, number>;
   why: string;
+  /** The AI that ran this agent. */
+  ai?: string;
 };
 
 export type Bought = {

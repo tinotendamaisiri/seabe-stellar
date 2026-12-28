@@ -142,7 +142,6 @@ function Stage({ me, progress, stands, onStop }: StageProps) {
   const share = bought?.share ?? verdict?.share;
   const first = share?.id ?? lead?.share.id;
   const talking = verdict || bought ? undefined : lines.at(-1)?.who;
-  const samples = seats.filter((seat) => seat.isSample).map((seat) => seat.name);
 
   /** What someone puts in, going by the last thing that is known. */
   const dollarsOf = ({ who, canSpend }: Seat) => {
@@ -171,7 +170,6 @@ function Stage({ me, progress, stands, onStop }: StageProps) {
         ? dollars > 0 ? `${showUsd(dollars)} in the pool${many}` : "Kept the money out"
         : `Up to ${showUsd(dollars)}${many}`,
       wants: wants && `${isMe ? "Your" : "Their"} agent ${isSettled ? "wanted" : "wants"} ${wants}`,
-      isSample: Boolean(seat.isSample),
     };
   });
   const mine = seats.find((seat) => seat.who === me);
@@ -191,7 +189,6 @@ function Stage({ me, progress, stands, onStop }: StageProps) {
         onStop={onStop}
         mine={mine ? `You ${showUsd(dollarsOf(mine))}` : ""}
       />
-      {samples.length > 0 && <small className="samples">Sample people: {samples.join(", ")}</small>}
     </>
   );
 }

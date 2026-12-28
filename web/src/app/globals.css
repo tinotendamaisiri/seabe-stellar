@@ -142,7 +142,6 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .start .login { justify-items: center; text-align: center; }
 .limits { width: 100%; }
 .limits > div { display: grid; gap: 20px; padding-top: 8px; }
-.tag { display: inline-block; margin-left: 8px; padding: 1px 9px; border: 1px solid currentColor; border-radius: 999px; font: 500 12px/1.5 "Inter Variable", sans-serif; letter-spacing: 0; vertical-align: middle; }
 
 /* A street, by day and by night. */
 .day { display: grid; gap: 40px; padding: 140px var(--edge) clamp(48px, 6vw, 88px); }
@@ -283,9 +282,7 @@ body:has(.scene) .nav img { filter: invert(1); }
   .strings .person.low { top: 0; translate: none; }
   .strings .person.high { top: auto; bottom: 0; }
 }
-.strings .person small { font-weight: 400; color: var(--quiet); }
 .strings .pool { width: 29cqmin; height: 29cqmin; align-content: center; border: 1.5px solid var(--yellow); border-radius: 50%; background: #0f0f0f; }
-.samples { color: #b5b5b5; }
 .caption { min-height: 130px; display: grid; justify-items: center; align-content: start; }
 .caption blockquote { margin: 0; max-width: 680px; display: grid; gap: 10px; animation: arrive 0.5s ease; }
 .caption blockquote p { font-size: clamp(17px, 1.6vw, 21px); color: var(--white); }

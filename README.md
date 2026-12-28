@@ -116,7 +116,7 @@ day aren't offered to them at all.
 
 | Real | Stand-in |
 | --- | --- |
-| The agents' research, talk and decisions | Sample groups of workers, always marked |
+| The agents' research, talk and decisions | Sample groups of workers. Their jobs, cities, wishes and head counts are made up, and the app doesn't mark them |
 | | The dollars: `TUSD`, a test token |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |

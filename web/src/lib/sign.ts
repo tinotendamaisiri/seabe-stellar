@@ -85,7 +85,7 @@ async function planSamples(owner: string, people: (Person & { address: string })
   if (!me) throw new BadRequest("Nobody works here under that address.", 404);
   const street = samplesOf(owner);
   if ((await workersOn(street)).length + people.length > STREET_SIZE) {
-    throw new BadRequest("No more sample workers can join today. Yours can work again tomorrow.");
+    throw new BadRequest("Nobody else can join your agent today. Try again tomorrow.");
   }
   await openAccounts(people.map((p) => p.address));
   const { currency } = me;

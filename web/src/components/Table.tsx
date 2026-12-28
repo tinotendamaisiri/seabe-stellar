@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-type Seat = { who: string; name: string; isSample?: boolean };
+type Seat = { who: string; name: string };
 type Props = {
   seats: Seat[];
   /** Who is thinking or speaking now. */
@@ -68,7 +68,7 @@ export function Table({ seats, speaking, isIn, middle, fill }: Props) {
           ))}
         </g>
       ))}
-      {seats.map(({ who, name, isSample }, i) => {
+      {seats.map(({ who, name }, i) => {
         const angle = (i / seats.length) * 2 * Math.PI - Math.PI / 2;
         const x = CENTER + RING * Math.cos(angle);
         const y = CENTER + RING * Math.sin(angle);
@@ -82,11 +82,6 @@ export function Table({ seats, speaking, isIn, middle, fill }: Props) {
             <text className="name" y={45} textAnchor="middle">
               {name.length > 16 ? `${name.slice(0, 15)}…` : name}
             </text>
-            {isSample && (
-              <text className="name" y={60} textAnchor="middle">
-                sample
-              </text>
-            )}
           </g>
         );
       })}

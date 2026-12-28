@@ -38,8 +38,8 @@ const Crews = z.object({
 
 /**
  * Sample groups of workers to meet when nobody real is there. One agent speaks
- * for each group, so that a big table costs little. The head count is a demo
- * number, and the page marks all of them as samples.
+ * for each group, so that a big table costs little. The head count is
+ * made up, as the README says.
  */
 export async function inventCrews(company: string, place: string): Promise<Person[]> {
   const { value } = await ask({

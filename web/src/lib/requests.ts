@@ -76,7 +76,7 @@ export async function respond(run: () => Promise<unknown>): Promise<Response> {
 
 export const apology = (error: unknown): string =>
   isOutOfCredit(error)
-    ? "The agents have used up this demo’s AI credit, so they can’t think right now."
+    ? "The agents have used up their AI credit, so they can’t think right now."
     : "Something went wrong on our side. Please try again.";
 
 const SIGNATURE_SECONDS = 600;

@@ -19,7 +19,7 @@ import {
 import { Pool } from "./Pool";
 
 /** What someone reads who points at a person. */
-export type Card = { name: string; money: string; wants: string; isSample: boolean };
+export type Card = { name: string; money: string; wants: string };
 
 type Props = ComponentProps<typeof Pool> & { groups: Group[]; cards: Card[]; mine: string };
 
@@ -126,10 +126,7 @@ function PersonCard({ card, at: [x, y], size }: { card: Card; at: [number, numbe
       className={`person ${x < size.width / 2 ? "left" : "right"} ${y < size.height / 2 ? "high" : "low"}`}
       style={{ "--x": `${x}px`, "--y": `${y}px` } as CSSProperties}
     >
-      <strong>
-        {card.name}
-        {card.isSample && <small> sample</small>}
-      </strong>
+      <strong>{card.name}</strong>
       <span>{card.money}</span>
       {card.wants && <span>{card.wants}</span>}
     </div>

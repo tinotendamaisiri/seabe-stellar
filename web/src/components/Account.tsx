@@ -148,7 +148,7 @@ export function Account({ address, site }: { address: string; site: string | nul
         </section>
         <MoneySide>
           <Balance view={view} />
-          <Investments me={me} onChange={refresh} />
+          <Investments me={me} meetings={meetings} onChange={refresh} />
           {meetings.length > 0 && (
             <section className="evenings">
               <h2>Past evenings</h2>

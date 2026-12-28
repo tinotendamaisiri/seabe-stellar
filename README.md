@@ -22,7 +22,8 @@ worker decides how far their agent may go to meet others.
 and what you're investing for. You get a code and a link for your clients. They open it and pay by
 card, with no account, app or wallet. A countdown runs to the end of your shift. Tip yourself, then
 wait for it or press "Clock out now". You watch the agents meet, and your
-tips go into the share most people want that day. Press your balance to see the tips behind it, by job.
+tips go into the share most people want that day. Press your balance to see the tips behind it, by job. "Proof on Stellar" under each
+investment opens the purchase in a public explorer.
 
 While few real people have tips to pool, sample groups take the other seats. One agent speaks for
 each group. Their head counts are made up, and so is the number of people in the line under the countdown.

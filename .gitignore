@@ -2,6 +2,7 @@ target/
 node_modules/
 .next/
 .env*
+!.env.production
 test_snapshots/
 .vercel/
 *.tsbuildinfo

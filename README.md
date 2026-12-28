@@ -160,6 +160,12 @@ day aren't offered to them at all.
 
 ## What is real and what is a stand-in
 
+**We play the broker.** Every purchase pays the workers' dollars into a test wallet that we run
+([see it on Stellar](https://stellar.expert/explorer/testnet/account/GAE2SP2YBDQUO7RIQCMYOU25WAXLN5PDELKCSTIDIK7M6VXRB6O5JV7E)),
+and in the same step Seabe's contract writes down each worker's part under their own wallet. When
+someone sells, that wallet pays them back at the price of the day. The prices are real, but no actual
+share is bought. In a real launch a licensed broker takes that place and holds the shares.
+
 | Real | Stand-in |
 | --- | --- |
 | The agents' research, talk and decisions | Sample groups of workers. Their jobs, cities, wishes and head counts are made up, and the app doesn't mark them |
@@ -167,7 +173,7 @@ day aren't offered to them at all.
 | | The 500 workers under "What people invest in". We made and funded their accounts |
 | Moves between chains, over the test networks of CCTP, LayerZero and Axelar | The dollars in Seabe's dock, which we filled ourselves |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
-| Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
+| Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test wallet of ours that passes on the prices, takes the money and buys shares back |
 | Places that appear while someone types, from [Open-Meteo](https://open-meteo.com) and [GeoNames](https://www.geonames.org) | |
 | Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page. It pays out in Circle's test dollars from a small stock of ours on Ethereum and Arc, or in `TUSD` when the tip is under a dollar or the stock is low |
 

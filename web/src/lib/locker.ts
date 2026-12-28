@@ -16,10 +16,13 @@ import { lock, noteKey, unlock } from "./secrets";
  *   the groups that people with an account of their own are in.
  * - trips: a list for each worker of the dollars that left another chain for them, and one of
  *   the meetings that anything was moved for.
+ * - tips: a list for each worker of the tips that were paid out on another chain.
+ * - paces: how many seconds the journeys to Stellar took, a list for each way.
+ * - returns: a list for each day of the dollars on their way back, for the next tips.
  * - uses: what costs AI time and was done today, for each account, visitor and the whole site.
  */
 type NoteKind = "worker" | "diary" | "meeting" | "handover" | "login";
-type ListKind = "streets" | "street" | "meetings" | "uses" | "trips";
+type ListKind = "streets" | "street" | "meetings" | "uses" | "trips" | "tips" | "paces" | "returns";
 type Entry<K> = { kind: K; about: string; value: unknown };
 
 const seal = <K extends string>(entries: Entry<K>[]) =>

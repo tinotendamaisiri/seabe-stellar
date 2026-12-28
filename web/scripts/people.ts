@@ -87,12 +87,6 @@ export const LIMITED_GROUP = { size: 16, least: 0.75 };
 export const LIMITED = 5;
 const LOW_LIMIT = 0.5;
 
-/** People whose dollars come over LayerZero or Axelar, by the number of their account. */
-const LANES: { first: number; id: ChainId }[] = [
-  { first: 600, id: "layerzero" },
-  { first: 700, id: "axelar" },
-];
-
 /** Always the same people, so that a run that broke off can go on. */
 export const keyOf = (n: number): Keypair => derived("many", String(n));
 
@@ -110,7 +104,6 @@ const pick = <T>(list: T[], n: number): T => list[n % list.length];
 export function personAt(n: number): TestPerson {
   // Neighbours in the list come from different countries, so that every group is mixed.
   const { where, names } = pick(WORLD, n * 7);
-  const lane = LANES.find(({ first }) => n >= first && n < first + 100)?.id;
   const isFirstGroup = n < LIMITED_GROUP.size;
   const buy = pick(BUY, n);
   const rules: Rules = {
@@ -127,7 +120,7 @@ export function personAt(n: number): TestPerson {
     work: pick(JOBS, n * 5 + Math.floor(n / WORLD.length)),
     ...{ where, goals: pick(GOALS, n * 3), reach: "world", rules },
     ...{ clockOut: `${17 + (n % 6)}:00`, zone: "UTC" },
-    from: lane ?? (isFirstGroup ? (n % 2 ? "sepolia" : "arc") : n % 3 ? "sepolia" : "arc"),
-    dollars: n === LIMITED ? 1 : isFirstGroup ? LIMITED_GROUP.least : n < 500 ? (n % 3 ? 0.04 : 0.05) : lane ? 0.1 : 0.3,
+    from: isFirstGroup ? (n % 2 ? "sepolia" : "arc") : n % 3 ? "sepolia" : "arc",
+    dollars: n === LIMITED ? 1 : isFirstGroup ? LIMITED_GROUP.least : n < 500 ? (n % 3 ? 0.04 : 0.05) : 0.3,
   };
 }

@@ -1,4 +1,4 @@
-import type { ChainId } from "./chains";
+import type { ChainId, WayId } from "./chains";
 import type { Model } from "./models";
 import type { Check } from "./rules";
 import type { Abroad } from "./terms";
@@ -138,6 +138,9 @@ export type Trip = {
   who: string;
   name: string;
   from: ChainId;
+  way: WayId;
+  /** Why the agent picked this way. The first test accounts had theirs set by us, so they have none. */
+  why?: string;
   dollars: number;
   /** Where anyone can see the dollars leave, or being held back. */
   sent: string;
@@ -145,7 +148,7 @@ export type Trip = {
   landed?: string;
   /** The contract held them back: the agent asked for more than its person's rules leave. */
   refused?: { asked: number; left: number };
-  /** Broke off on the way. The dollars are brought in before the next meeting. */
+  /** Not there in time for the purchase. The dollars wait for the next meeting. */
   isLate?: true;
 };
 
@@ -229,13 +232,11 @@ export type StreetView = {
 export type AccountView = {
   ledger: number;
   me: WorkerView;
-  /** Their address on Ethereum, once their rules are signed for it. */
+  /** Their address on Ethereum, once their rules are signed for Seabe's contracts there. */
   ethereum?: string;
-  /** Their dollars on other chains, and those that have come to Stellar from there. */
-  abroad: { from: string; dollars: number }[];
   /** Accounts from before there were rules have none until their owner sets them. */
   rules?: Rules;
-  /** All the money in their account, in dollars. */
+  /** All their money that isn't in shares, wherever it was paid out, in dollars. */
   balance: number;
   /** Tips of about a week, newest first. */
   history: { dollars: number; at: string }[];
@@ -282,6 +283,8 @@ export type Row = {
   wallet: string;
   dollars: number;
   from: ChainId;
+  way: WayId;
+  why?: string;
   sent: string;
   landed?: string;
   refused?: Trip["refused"];
@@ -290,8 +293,12 @@ export type Row = {
 
 export type Proof = {
   rows: Row[];
-  /** What Seabe's contracts themselves have on record, by chain. */
-  chains: { id: ChainId; name: string; by: string; url: string; moves: number; people: number; dollars: number }[];
+  /** The journeys of whoever is looking. */
+  own?: Row[];
+  /** What Seabe's contracts themselves have on record, for each way. */
+  contracts: { url: string; from: ChainId; way: WayId; moves: number; dollars: number; isEarlier?: true }[];
+  /** How many different accounts moved anything. */
+  accounts: number;
   shares: Popularity[];
 };
 

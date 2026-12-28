@@ -1,4 +1,4 @@
-import { readProof } from "@/lib/proof";
+import { readOwn, readProof } from "@/lib/proof";
 import { onOwnDevice, respond } from "@/lib/requests";
 
 type Context = { params: Promise<{ address: string }> };
@@ -6,7 +6,8 @@ type Context = { params: Promise<{ address: string }> };
 /** What everybody has been investing in, for anyone with an account. With ?brief, only the shares. */
 export const GET = (request: Request, { params }: Context) =>
   respond(async () => {
-    await onOwnDevice(request, (await params).address);
-    const proof = await readProof();
-    return new URL(request.url).searchParams.has("brief") ? { shares: proof.shares.slice(0, 5) } : proof;
+    const worker = await onOwnDevice(request, (await params).address);
+    if (new URL(request.url).searchParams.has("brief")) return { shares: (await readProof()).shares.slice(0, 5) };
+    const [proof, own] = await Promise.all([readProof(), readOwn(worker)]);
+    return { ...proof, own };
   });

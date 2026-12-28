@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { explorerAccount, shortWallet } from "@/lib/explorer";
 import { showShares, showUsd } from "@/lib/money";
@@ -61,15 +62,16 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
           <h2>{bought.share.name}</h2>
           {part ? (
             <p>
-              Your {showUsd(part.amount)} went into {showShares(part.shares)} shares, on record for your Stellar wallet{" "}
-              <a href={explorerAccount(me)}>{shortWallet(me)}</a>.
+              Your {showUsd(part.amount)} is now invested in {bought.share.name}: {showShares(part.shares)} shares, on
+              record for your Stellar wallet <a href={explorerAccount(me)}>{shortWallet(me)}</a>.
             </p>
           ) : (
             <p>The others bought it without you.</p>
           )}
           <a href={bought.url}>See the purchase on Stellar</a>
+          {trips.some(({ who, landed }) => who === me && landed) && <Link href="/proof">See how your money got there</Link>}
           {bought.abroadUrl && bought.abroadUrl !== bought.url && (
-            <a href={bought.abroadUrl}>See the purchase with dollars from other chains</a>
+            <a href={bought.abroadUrl}>See the other part of the purchase</a>
           )}
         </div>
       )}

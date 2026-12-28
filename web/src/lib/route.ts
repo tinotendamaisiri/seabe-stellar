@@ -3,7 +3,7 @@ import { type Abi, type Address, BaseError, ContractFunctionRevertedError, erc20
 import deployment from "../deployment.json";
 import route from "../route.json";
 import { write } from "./chain";
-import { type ChainId, CHAINS, FORWARDER, USUAL } from "./chains";
+import { type ChainId, CHAINS, FORWARDER, type WayId, WAYS_FROM } from "./chains";
 import { evmAgent, feesOn, known, reader, relayer, sender } from "./evm";
 import { server } from "./network";
 import { fromUnits, type Signed, signMove, type Terms, toUnits } from "./terms";
@@ -11,14 +11,18 @@ import { fromUnits, type Signed, signMove, type Terms, toUnits } from "./terms";
 /**
  * Brings a worker's dollars from another chain to their own account on Stellar.
  * Seabe's contract there holds what the worker signed against every move, and
- * Circle's CCTP burns the dollars on one side and makes them again on the other.
+ * hands the dollars to Circle, LayerZero or Axelar, whichever the agent picked.
  */
 const abi = route.abi as Abi;
-const routes = route.routes as Partial<Record<ChainId, Address>>;
-const PERMIT = parseAbi(["function permit(address,address,uint256,uint256,uint8,bytes32,bytes32)"]);
+type Contract = { address: Address; since: number };
+const contracts = route.contracts as Partial<Record<ChainId, Contract>>;
+const PERMIT = parseAbi([
+  "function permit(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+  "function nonces(address) view returns (uint256)",
+]);
 
 export function placeOf(id: ChainId) {
-  const address = routes[id];
+  const address = contracts[id]?.address;
   if (!address) throw new Error(`Seabe has no contract on ${id} yet. Run scripts/route.ts ${id}.`);
   return { chainId: CHAINS[id].chainId, route: address };
 }
@@ -45,12 +49,15 @@ const next = new Map<number, number>();
 
 type Call = { address: Address; abi: Abi; functionName: string; args: unknown[]; gas?: bigint };
 
+/** Another server of ours can take the same number at the same moment. */
+const CLASH = /nonce|underpriced|already known/i;
+
 /** Sends one call and pays for it. The relayer has no say in what it does. */
-async function pay(id: ChainId, call: Call): Promise<Hex> {
+export async function pay(id: ChainId, call: Call): Promise<Hex> {
   const account = relayer();
   const { chainId } = CHAINS[id];
   const gas = call.gas ?? ((await reader(id).estimateContractGas({ ...call, account })) * 13n) / 10n;
-  return inLine(async () => {
+  const sendOnce = async () => {
     const waiting = await reader(id).getTransactionCount({ address: account.address, blockTag: "pending" });
     const nonce = Math.max(waiting, next.get(chainId) ?? 0);
     try {
@@ -61,10 +68,20 @@ async function pay(id: ChainId, call: Call): Promise<Hex> {
       next.delete(chainId);
       throw error;
     }
+  };
+  return inLine(async () => {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await sendOnce();
+      } catch (error) {
+        if (tries === 4 || !CLASH.test(String((error as BaseError).details ?? error))) throw error;
+        await new Promise((r) => setTimeout(r, 2000 * tries * Math.random()));
+      }
+    }
   });
 }
 
-const settled = (id: ChainId, hash: Hex) =>
+export const settled = (id: ChainId, hash: Hex) =>
   reader(id).waitForTransactionReceipt({ hash, timeout: 180_000 });
 
 /** Puts the worker's rules on that chain, unless they are there. */
@@ -93,13 +110,21 @@ export async function enforce(id: ChainId, worker: Address, { rules, allowance }
 }
 
 /** The chains where Seabe has a contract. */
-export const open = Object.keys(routes) as ChainId[];
+export const open = Object.keys(contracts) as ChainId[];
 
 /** What a worker's device needs to know before it signs their rules for each chain. */
-export const termsFor = async (account: string, worker: Address, ways = USUAL): Promise<Terms> => ({
+export const termsFor = async (account: string, worker: Address): Promise<Terms> => ({
   agent: evmAgent(account).address,
-  versions: Object.fromEntries(
-    await Promise.all(open.filter((id) => ways.includes(id)).map(async (id) => [id, (await rulesOn(id, worker)).version + 1])),
+  next: Object.fromEntries(
+    await Promise.all(
+      open.map(async (id) => {
+        const [{ version }, nonce] = await Promise.all([
+          rulesOn(id, worker),
+          reader(id).readContract({ address: CHAINS[id].usdc, abi: PERMIT, functionName: "nonces", args: [worker] }),
+        ]);
+        return [id, { version: version + 1, nonce: String(nonce) }];
+      }),
+    ),
   ),
 });
 
@@ -112,11 +137,19 @@ export type Attempt = { hash: Hex; refused?: { asked: number; left: number } };
  * The agent moves dollars for a decision. If the worker's rules forbid it, it is
  * handed in all the same, so that the refusal is on the public record.
  */
-export async function moveFor(id: ChainId, worker: Address, account: string, dollars: number, decision: Hex): Promise<Attempt> {
+export async function moveFor(
+  { id, way }: { id: ChainId; way: WayId },
+  worker: Address,
+  account: string,
+  dollars: number,
+  decision: Hex,
+): Promise<Attempt> {
   const place = placeOf(id);
   const amount = toUnits(dollars);
-  const signature = await signMove(evmAgent(account), place, { worker, amount, decision });
-  const call: Call = { address: place.route, abi, functionName: "move", args: [worker, amount, decision, signature] };
+  const number = WAYS_FROM[id].indexOf(way);
+  const signature = await signMove(evmAgent(account), place, { worker, amount, decision, way: number });
+  const args = [worker, amount, decision, number, signature];
+  const call: Call = { address: place.route, abi, functionName: "move", args };
   for (let tries = 1; ; tries++) {
     try {
       const hash = await pay(id, call);
@@ -140,17 +173,15 @@ export async function moveFor(id: ChainId, worker: Address, account: string, dol
   }
 }
 
-export const hasMoved = (id: ChainId, worker: Address, decision: Hex) => ask<boolean>(id, "hasMoved", [worker, decision]);
-
-const IRIS = "https://iris-api-sandbox.circle.com/v2/messages";
-type Vouched = { message: Hex; attestation: Hex };
+export const IRIS = "https://iris-api-sandbox.circle.com/v2";
+export type Vouched = { message: Hex; attestation: Hex };
 
 /** Waits until Circle vouches for the dollars that were burned. */
-export async function vouched(id: ChainId, hash: Hex, seconds = 600): Promise<Vouched> {
+export async function vouched(domain: number, hash: string, seconds: number): Promise<Vouched> {
   const end = Date.now() + seconds * 1000;
-  for (let wait = 3000; Date.now() < end; wait = Math.min(wait * 1.3, 15_000)) {
+  for (let wait = 2500; Date.now() < end; wait = Math.min(wait * 1.2, 8000)) {
     await new Promise((r) => setTimeout(r, wait));
-    const reply = await fetch(`${IRIS}/${CHAINS[id].domain}?transactionHash=${hash}`).catch(() => null);
+    const reply = await fetch(`${IRIS}/messages/${domain}?transactionHash=${hash}`).catch(() => null);
     if (!reply?.ok) continue;
     const { messages = [] } = (await reply.json()) as { messages?: (Vouched & { status: string })[] };
     const [found] = messages;

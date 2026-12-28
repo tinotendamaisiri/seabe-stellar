@@ -1,20 +1,29 @@
 import { Asset, Operation, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json";
 import { retrying, send } from "./chain";
+import { recallList } from "./locker";
 import { cents, fromUsd } from "./money";
 import { server } from "./network";
 import { PER_REQUEST, transfersTo } from "./payments";
 
 export type Tips = { dollars: number; count: number };
 
-/** Every tip the network still remembers for one worker, newest first: about a week. */
-export async function tipHistory(worker: string): Promise<{ dollars: number; at: string }[]> {
+export type PaidTip = { dollars: number; at: string };
+const WEEK_MS = 7 * 86_400_000;
+
+/** The tips of about a week, newest first: what Stellar still remembers, and what was paid out on other chains. */
+export async function tipHistory(worker: string): Promise<PaidTip[]> {
   const { latestLedger, oldestLedger } = await server.getHealth();
-  const found = await transfersTo([worker], oldestLedger + 10, latestLedger);
-  return found
+  const [found, abroad] = await Promise.all([
+    transfersTo([worker], oldestLedger + 10, latestLedger),
+    recallList<PaidTip>("tips", worker),
+  ]);
+  const here = found
     .filter(({ topic }) => scValToNative(topic[1]) !== deployment.broker)
-    .map(({ value, ledgerClosedAt }) => ({ dollars: amountOf(value), at: ledgerClosedAt }))
-    .reverse();
+    .map(({ value, ledgerClosedAt }) => ({ dollars: amountOf(value), at: ledgerClosedAt }));
+  return [...here, ...abroad.filter(({ at }) => Date.now() - Date.parse(at) < WEEK_MS)].sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  );
 }
 
 function amountOf(value: xdr.ScVal): number {
@@ -50,20 +59,13 @@ export async function tipsSince(since: Map<string, number>): Promise<Map<string,
   return tips;
 }
 
-/**
- * Pays a tip by card. On the test network our sponsor account stands in for the
- * client's bank. The payment goes to the workers and nowhere else: people who
- * share a counter are all paid by the same transaction, with the odd cent going
- * to the first.
- */
-export async function tipByCard(workers: string[], dollars: number): Promise<string> {
+/** Pays tips in Stellar's test dollar, all in one transaction. Our sponsor account stands in for the client's bank. */
+export async function tipOnStellar(parts: { worker: string; dollars: number }[]): Promise<string> {
   const asset = new Asset("TUSD", deployment.issuer);
-  const total = Math.round(dollars * 100);
-  const each = Math.floor(total / workers.length);
-  const payments = workers.map((destination, i) => {
-    const amount = (i === 0 ? total - each * (workers.length - 1) : each) / 100;
-    return (source: string) =>
-      Operation.payment({ destination, asset, amount: amount.toFixed(2), source });
-  });
+  const payments = parts.map(
+    ({ worker, dollars }) =>
+      (source: string) =>
+        Operation.payment({ destination: worker, asset, amount: dollars.toFixed(2), source }),
+  );
   return (await retrying(() => send("sponsor", payments))).hash;
 }

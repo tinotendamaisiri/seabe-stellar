@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { deliver, openPayment } from "@/lib/cards";
 import { BadRequest } from "@/lib/errors";
-import { explorerTx } from "@/lib/explorer";
 import { respond, TipBody } from "@/lib/requests";
 import { readWorkers } from "@/lib/workers";
 
@@ -20,6 +19,5 @@ export const POST = (request: Request) =>
 export const PUT = (request: Request) =>
   respond(async () => {
     const { id } = z.object({ id: z.string().regex(/^cs_test_\w{1,200}$/) }).parse(await request.json());
-    const { dollars, hash } = await deliver(id);
-    return { dollars, url: hash && explorerTx(hash) };
+    return deliver(id);
   });

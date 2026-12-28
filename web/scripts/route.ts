@@ -1,13 +1,13 @@
 /**
- * Puts Seabe's contract on the chains that tips come from and writes src/route.json.
+ * Puts Seabe's contract on the chains that tips are paid out on and writes src/route.json.
+ * On Ethereum it puts up our lanes for LayerZero and Axelar too, once scripts/dock.ts has run.
  *
- *   npx tsx scripts/route.ts sepolia arc         with Circle's CCTP
- *   npx tsx scripts/route.ts layerzero axelar    with a lane of our own, once scripts/dock.ts has run
+ *   npx tsx scripts/route.ts sepolia arc
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { StrKey } from "@stellar/stellar-sdk";
 import { type Abi, type Address, type Hex, parseEther, toHex } from "viem";
-import { AXELAR, type ChainId, CHAINS, FORWARDER, isLane, LAYERZERO, MESSENGER } from "../src/lib/chains";
+import { AXELAR, type ChainId, CHAINS, FORWARDER, LAYERZERO, MESSENGER, type WayId, WAYS_FROM } from "../src/lib/chains";
 import { feesOn, reader, relayer, sender } from "../src/lib/evm";
 import { compile } from "./compile";
 import { nameLane } from "./dock";
@@ -16,55 +16,65 @@ process.loadEnvFile(".env.local");
 
 const { abi, bytecode } = compile();
 
+type Lane = Exclude<WayId, "cctp">;
+type Placed = { address: Address; since: number };
+/** Contracts from before, whose moves still count. Each of them had one way only. */
+type Earlier = Placed & { chain: ChainId; way: WayId };
+type Saved = {
+  contracts: Partial<Record<ChainId, Placed>>;
+  lanes: Partial<Record<Lane, Address>>;
+  earlier: Earlier[];
+};
 const file = "src/route.json";
-type Saved = { routes: Partial<Record<ChainId, Hex>>; since: Partial<Record<ChainId, number>> };
-const { routes: known, since } = ((): Saved => {
-  try {
-    return { since: {}, ...JSON.parse(readFileSync(file, "utf8")) };
-  } catch {
-    return { routes: {}, since: {} };
-  }
-})();
-const write = () => writeFileSync(file, `${JSON.stringify({ routes: known, since, abi }, null, 2)}\n`);
-write();
+const saved: Saved = JSON.parse(readFileSync(file, "utf8"));
+const write = () => writeFileSync(file, `${JSON.stringify({ ...saved, abi }, null, 2)}\n`);
 
 /** What a lane has to pay LayerZero or Axelar with. */
-const FEES = parseEther("0.008");
+const FEES = parseEther("0.004");
 
-async function put(id: ChainId, code: { abi: Abi; bytecode: Hex }, args: unknown[]) {
+async function put(id: ChainId, code: { abi: Abi; bytecode: Hex }, args: unknown[]): Promise<Placed> {
   const hash = await sender(id, relayer()).deployContract({ ...code, ...feesOn(id), args });
   const { contractAddress, status, blockNumber } = await reader(id).waitForTransactionReceipt({ hash });
   if (status !== "success" || !contractAddress) throw new Error(`${id}: ${hash} failed`);
-  return { address: contractAddress, block: Number(blockNumber) };
+  return { address: contractAddress, since: Number(blockNumber) };
 }
 
-/** Puts up a contract that sends word through LayerZero or Axelar instead of Circle. */
-async function openLane(id: ChainId): Promise<{ address: Address; abi: Abi }> {
+const codeOf = (lane: Lane) => compile("Lanes.sol", lane === "layerzero" ? "LayerZeroLane" : "AxelarLane");
+
+/** Puts up a contract that sends word through LayerZero or Axelar, where Circle's would burn the dollars. */
+async function putLane(id: ChainId, lane: Lane): Promise<Address> {
   const { dock } = JSON.parse(readFileSync("src/deployment.json", "utf8")) as { dock: string };
   const { usdc } = CHAINS[id];
-  const code = compile("Lanes.sol", id === "layerzero" ? "LayerZeroLane" : "AxelarLane");
   const { gateway, gasService } = AXELAR.ethereum;
   const args =
-    id === "layerzero"
+    lane === "layerzero"
       ? [usdc, LAYERZERO.ethereum.endpoint, toHex(StrKey.decodeContract(dock))]
       : [usdc, gateway, gasService, AXELAR.stellar.name, dock];
-  return { abi: code.abi, address: (await put(id, code, args)).address };
+  return (await put(id, codeOf(lane), args)).address;
+}
+
+/** Lets only Seabe's contract use the lane, gives it what the messages cost, and has the dock believe it. */
+async function openLane(id: ChainId, lane: Lane, address: Address, route: Address) {
+  const wallet = sender(id, relayer());
+  const done = async (hash: Hex) => {
+    const { status } = await reader(id).waitForTransactionReceipt({ hash });
+    if (status !== "success") throw new Error(`${id}: ${hash} failed`);
+  };
+  await done(await wallet.writeContract({ address, abi: codeOf(lane).abi, functionName: "open", args: [route], ...feesOn(id) }));
+  await done(await wallet.sendTransaction({ to: address, value: FEES, ...feesOn(id) }));
+  await nameLane(lane, address);
 }
 
 for (const id of process.argv.slice(2) as ChainId[]) {
-  const lane = isLane(id) ? await openLane(id) : null;
-  const args = [CHAINS[id].usdc, lane?.address ?? MESSENGER, toHex(StrKey.decodeContract(FORWARDER))];
-  const { address, block } = await put(id, { abi, bytecode }, args);
-  if (lane) {
-    const wallet = sender(id, relayer());
-    const call = { address: lane.address, abi: lane.abi, functionName: "open", args: [address], ...feesOn(id) };
-    await reader(id).waitForTransactionReceipt({ hash: await wallet.writeContract(call) });
-    const hash = await wallet.sendTransaction({ to: lane.address, value: FEES, ...feesOn(id) });
-    await reader(id).waitForTransactionReceipt({ hash });
-    await nameLane(id, lane.address);
+  const carriers: Address[] = [];
+  for (const way of WAYS_FROM[id]) carriers.push(way === "cctp" ? MESSENGER : await putLane(id, way));
+  const placed = await put(id, { abi, bytecode }, [CHAINS[id].usdc, carriers, toHex(StrKey.decodeContract(FORWARDER))]);
+  for (const [i, way] of WAYS_FROM[id].entries()) {
+    if (way === "cctp") continue;
+    await openLane(id, way, carriers[i], placed.address);
+    saved.lanes[way] = carriers[i];
   }
-  known[id] = address;
-  since[id] = block;
+  saved.contracts[id] = placed;
   write();
-  console.log(id, address, lane ? `lane ${lane.address}` : "");
+  console.log(id, placed.address, ...carriers);
 }

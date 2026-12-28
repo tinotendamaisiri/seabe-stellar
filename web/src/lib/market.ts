@@ -136,6 +136,14 @@ export async function pastOf(symbol: string, name: string): Promise<Past | null>
   return chart.result ? readPast(chart.result[0], name, rates, Date.now()) : null;
 }
 
+/** What one coin costs in dollars, such as "ETH". */
+export async function coinPrice(coin: string): Promise<number> {
+  const { chart } = await get<{ chart: { result: Chart[] | null } }>(`/v8/finance/chart/${coin}-USD?range=1d&interval=1d`, 600);
+  const price = chart.result?.[0].meta.regularMarketPrice;
+  if (!price) throw new Error(`No price for ${coin}`);
+  return price;
+}
+
 /** The shares that changed hands most on the last trading day, largest companies first. */
 export async function busiest(): Promise<{ symbol: string; price: number }[]> {
   type Found = { symbol: string; regularMarketPrice?: number; marketCap?: number; currency?: string };

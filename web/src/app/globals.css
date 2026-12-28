@@ -382,6 +382,7 @@ footer { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify
 .proofs-page ul { margin: 14px 0 0; padding: 8px clamp(16px, 3vw, 32px); background: rgb(255 255 255 / 0.9); border-radius: 28px; list-style: none; }
 .proofs-page li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) auto; gap: 4px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
 .proofs-page li.held { grid-template-columns: minmax(0, 1fr) auto; }
+.proofs-page blockquote { grid-column: 1 / -1; margin: 0; max-width: 72ch; overflow-wrap: anywhere; }
 .proofs-page li:first-child { border-top: 0; }
 .proofs-page li p { overflow-wrap: anywhere; }
 @media (max-width: 760px) {

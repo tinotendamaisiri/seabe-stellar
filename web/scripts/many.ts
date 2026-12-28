@@ -9,8 +9,7 @@
  *   npx tsx scripts/many.ts fund 0 500     sends them test dollars
  *   npx tsx scripts/many.ts day 0 500      ends the day for their groups
  *
- * Accounts 600 to 607 come over LayerZero, and 700 to 707 over Axelar.
- * The others from 500 on are for trying it out with a few people first.
+ * The accounts from 500 on are for trying it out with a few people first.
  *
  * Each step looks at what is done already, so it can be stopped and started
  * again without paying anyone twice.
@@ -18,11 +17,11 @@
 import type { Keypair } from "@stellar/stellar-sdk";
 import { erc20Abi } from "viem";
 import { approve } from "../src/lib/approve";
-import { type ChainId, CHAINS, isLane, USUAL } from "../src/lib/chains";
+import { CHAINS } from "../src/lib/chains";
 import { feesOn, known, reader, relayer, sender } from "../src/lib/evm";
 import { limitsOf } from "../src/lib/rules";
 import { readSteps } from "../src/lib/steps";
-import { ethereumKey, fromUnits, signAbroad, type Terms, toUnits } from "../src/lib/terms";
+import { ethereumKey, fromUnits, isSigned, signAbroad, type Terms, toUnits } from "../src/lib/terms";
 import type { Action, Rules, ToSign } from "../src/lib/types";
 import { keyOf, LIMITED, LIMITED_GROUP, personAt } from "./people";
 
@@ -78,9 +77,6 @@ async function each<T>(items: T[], atOnce: number, run: (item: T) => Promise<unk
 /** What it costs on Arc to set down one person's rules and move their dollars. */
 const ARC_FEES = 0.03;
 
-/** The rules they sign: for Circle's way on every chain, or for LayerZero or Axelar alone. */
-const waysOf = ({ from }: { from: ChainId }) => (isLane(from) ? [from] : USUAL.filter((id) => open.includes(id)));
-
 const accounts = numbers.map((n) => ({ n, key: keyOf(n), person: personAt(n) }));
 const saved = async () => {
   const found = new Map<string, Awaited<ReturnType<typeof readWorkers>>[number]>();
@@ -106,14 +102,14 @@ if (step === "join") {
     ),
   );
   const joined = await saved();
-  const without = accounts.filter(({ key, person }) => {
+  const without = accounts.filter(({ key }) => {
     const worker = joined.get(key.publicKey());
-    return worker && waysOf(person).some((id) => !worker.abroad?.signed[id]);
+    return worker && !isSigned(worker.abroad);
   });
   await each(without, 8, async ({ key, person }) => {
     const address = key.publicKey();
     const at = ethereumKey(key).address;
-    const terms = await call<Terms>(`accounts/${address}/abroad?at=${at}${isLane(person.from) ? `&way=${person.from}` : ""}`, "GET", undefined, key);
+    const terms = await call<Terms>(`accounts/${address}/abroad?at=${at}`, "GET", undefined, key);
     const limits = limitsOf(person.rules as Rules);
     await act({ kind: "abroad", address, ...limits, abroad: await signAbroad(key, limits.dailyMax, terms) }, [key]);
   });
@@ -175,8 +171,8 @@ if (step === "day") {
     const reply = await fetch(`${site}/api/streets/${street}/day${least}`, { method: "POST", headers });
     for await (const step of readSteps(reply)) {
       if (step.type === "moved") {
-        const { name, from, dollars, refused, landed } = step.trip;
-        console.log(name, from, dollars, refused ? `REFUSED ${refused.asked} over ${refused.left}` : landed ? "arrived" : "sent");
+        const { name, from, way, why = "", dollars, refused, landed } = step.trip;
+        console.log(name, from, way, why, dollars, refused ? `REFUSED ${refused.asked} over ${refused.left}` : landed ? "arrived" : "sent");
       } else if (step.type === "bought") {
         console.log("BOUGHT", step.bought.share.name, step.bought.total.toFixed(2), step.bought.url);
       } else if (step.type === "nothing" || step.type === "stopped") console.log(step.type, step.reason);

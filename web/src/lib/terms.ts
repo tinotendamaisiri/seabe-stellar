@@ -9,7 +9,7 @@ import { type ChainId, CHAINS } from "./chains";
  * runs on the worker's device too, so there are no secrets of ours in here.
  */
 
-const routes = routing.routes as Partial<Record<ChainId, Address>>;
+const contracts = routing.contracts as Partial<Record<ChainId, { address: Address }>>;
 
 /** The worker's key on Ethereum and its relatives. It comes from their Stellar key, so one login opens both. */
 export const ethereumKey = (key: Keypair): PrivateKeyAccount =>
@@ -41,7 +41,8 @@ export const signRules = (key: PrivateKeyAccount, place: Place, message: RouteRu
     message,
   });
 
-export type Move = { worker: Address; amount: bigint; decision: Hex };
+/** `way` is the number that the contract gives to whoever carries the dollars. */
+export type Move = { worker: Address; amount: bigint; decision: Hex; way: number };
 
 export const signMove = (agent: PrivateKeyAccount, place: Place, message: Move): Promise<Hex> =>
   agent.signTypedData({
@@ -51,6 +52,7 @@ export const signMove = (agent: PrivateKeyAccount, place: Place, message: Move):
         { name: "worker", type: "address" },
         { name: "amount", type: "uint256" },
         { name: "decision", type: "bytes32" },
+        { name: "way", type: "uint8" },
       ],
     },
     primaryType: "Move",
@@ -62,7 +64,7 @@ export async function signAllowance(
   key: PrivateKeyAccount,
   { chainId, route }: Place,
   dollar: Address,
-  { value, deadline }: { value: bigint; deadline: bigint },
+  { value, deadline, nonce }: { value: bigint; deadline: bigint; nonce: bigint },
 ) {
   const signature = await key.signTypedData({
     domain: { name: "USDC", version: "2", chainId, verifyingContract: dollar },
@@ -76,7 +78,7 @@ export async function signAllowance(
       ],
     },
     primaryType: "Permit",
-    message: { owner: key.address, spender: route, value, nonce: 0n, deadline },
+    message: { owner: key.address, spender: route, value, nonce, deadline },
   });
   const { r, s, yParity } = parseSignature(signature);
   return { value, deadline, r, s, v: 27 + yParity };
@@ -84,12 +86,14 @@ export async function signAllowance(
 
 /** What someone signed on their own device, once, for one chain. */
 export type Signed = {
+  /** Seabe's contract at the time. The signatures are for no other one. */
+  route: Address;
   rules: { dailyMax: string; account: string; version: number; signature: Hex };
   allowance: { value: string; deadline: string; v: number; r: Hex; s: Hex };
 };
 
-/** The agent's key, and which version of the rules comes next on each chain. */
-export type Terms = { agent: Address; versions: Partial<Record<ChainId, number>> };
+/** The agent's key, and for each chain which version of the rules comes next and how many permits were used. */
+export type Terms = { agent: Address; next: Partial<Record<ChainId, { version: number; nonce: string }>> };
 
 /** Far enough away: the rules hold back the agent, not the clock. */
 const FOREVER = 2n ** 40n;
@@ -97,21 +101,22 @@ const FOREVER = 2n ** 40n;
 const PLENTY = toUnits(1_000_000);
 
 /** Signs the same rules for every chain that tips come from. */
-export async function signAbroad(key: Keypair, dailyMax: number, { agent, versions }: Terms): Promise<Abroad> {
+export async function signAbroad(key: Keypair, dailyMax: number, { agent, next }: Terms): Promise<Abroad> {
   const mine = ethereumKey(key);
   const account = key.publicKey();
   const signed = await Promise.all(
-    Object.entries(versions).map(async ([name, version]) => {
+    Object.entries(next).map(async ([name, { version, nonce }]) => {
       const id = name as ChainId;
-      const place = { chainId: CHAINS[id].chainId, route: routes[id]! };
+      const place = { chainId: CHAINS[id].chainId, route: contracts[id]!.address };
       const rules = { worker: mine.address, agent, dailyMax: toUnits(dailyMax), account, version };
       const [signature, { value, deadline, ...rest }] = await Promise.all([
         signRules(mine, place, rules),
-        signAllowance(mine, place, CHAINS[id].usdc, { value: PLENTY, deadline: FOREVER }),
+        signAllowance(mine, place, CHAINS[id].usdc, { value: PLENTY, deadline: FOREVER, nonce: BigInt(nonce) }),
       ]);
       return [
         id,
         {
+          route: place.route,
           rules: { dailyMax: String(rules.dailyMax), account, version, signature },
           allowance: { value: String(value), deadline: String(deadline), ...rest },
         },
@@ -123,3 +128,12 @@ export async function signAbroad(key: Keypair, dailyMax: number, { agent, versio
 
 /** A worker's account on Ethereum and its relatives, with the rules they signed for each. */
 export type Abroad = { address: Address; signed: Partial<Record<ChainId, Signed>> };
+
+/** What someone signed for the contract that Seabe has on a chain now. */
+export const signedFor = (id: ChainId, abroad?: Abroad): Signed | undefined => {
+  const signed = abroad?.signed[id];
+  return signed && signed.route === contracts[id]?.address ? signed : undefined;
+};
+/** Whether their signatures are good for every chain. */
+export const isSigned = (abroad?: Abroad): boolean =>
+  Object.keys(contracts).every((id) => signedFor(id as ChainId, abroad));

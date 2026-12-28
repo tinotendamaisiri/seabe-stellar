@@ -83,7 +83,7 @@ Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
 - **Every agent signs the whole deal.** One transaction carries the signatures of all agents that
   are in. If one is missing, or one person's limits don't allow it, nobody's money moves.
 - **There is no pot to run off with.** The dollars go from each worker to the broker in the same
-  step that writes down who owns what. Seabe never holds them.
+  step that writes down who owns what. Seabe's contract never holds them.
 - **People set the rules first.** Nobody opens an account without choosing how much of their tips
   to invest, the most in a day, what to buy and what never to own. The contract holds the two about
   money. The server holds the half of the tips, a named company's vote and a banned company, whatever
@@ -99,21 +99,32 @@ are kept encrypted in a second small contract, [`contracts/locker`](contracts/lo
 
 ## Money from other chains
 
-A worker can hold dollars on Ethereum or on Arc too. Their agent decides first, and only then do the
-dollars move to the worker's own account on Stellar, where they join the purchase.
+A card company pays out on whichever chain it uses. So a tip of a dollar or more lands in the worker's
+own account on Ethereum, or on Arc, and the worker sees one balance. The agents decide first, and
+only then do the dollars move to the worker's own account on Stellar, where they join the purchase.
 
-The worker's rules hold on that side as well. [`SeabeRoute.sol`](contracts/route/SeabeRoute.sol)
-keeps what the worker signed: which agent may ask, the most it may move in a day, and the one Stellar
-account the money can go to. The agent signs each move, a decision can move money only once, and a
-move over the limit is refused on the public record.
+**The agent picks the way.** Right before each move it gets the facts of that moment: what Circle takes
+([`ways.ts`](web/src/lib/ways.ts) asks Circle), what the message costs in LayerZero's and Axelar's
+contracts, how long the latest journeys took, and whether Seabe's dock holds enough. It picks one and
+gives its reason. The worker is never asked about it and never sees it. Anyone can read it in the proof.
+If the AI doesn't answer, the code takes the cheapest way that is in time, and the reason says so.
 
 | Way | How the dollars cross |
 | --- | --- |
 | CCTP, from Ethereum and Arc | Circle burns them on one side and makes them again on the other |
-| LayerZero and Axelar, from Ethereum | A [lane](contracts/route/Lanes.sol) locks them and sends a message. Seabe's [dock](contracts/dock/src/lib.rs) on Stellar pays the same amount out of dollars we put there |
+| LayerZero and Axelar, from Ethereum | A [lane](contracts/route/Lanes.sol) locks them and sends a message. Seabe's [dock](contracts/dock/src/lib.rs) on Stellar pays the same amount out of dollars we put there. On these two ways the worker relies on Seabe until the dollars arrive |
+
+The worker's rules hold on that side as well. [`SeabeRoute.sol`](contracts/route/SeabeRoute.sol)
+keeps what the worker signed: which agent may ask, the most it may move in a day, and the one Stellar
+account the money can go to. One limit holds for all ways from a chain together, so an agent can't go
+over it by changing ways. The agent signs each move and its way, a decision can move money only once,
+and a move over the limit is refused on the public record. `npx tsx scripts/check-route.ts` tries all
+of this against the real contracts of Circle, LayerZero and Axelar without sending anything. Ethereum
+and Arc can't see each other, so the server holds the limit for both together.
 
 Everyone with an account sees **What people invest in**, also before their first tip. "See all, with
-proof" lists every move with its transactions, and counts them from the contracts themselves.
+proof" lists every move with its transactions, and counts them from the contracts themselves. Moves from
+before December 28 went over a way that we had set. They stand apart from those where the agent picked.
 
 To test this with many people, we made 500 accounts with [`many.ts`](web/scripts/many.ts), through
 the same sign-up a person uses, and gave them a few cents of test money each. Their names, jobs,
@@ -158,7 +169,7 @@ day aren't offered to them at all.
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
 | Places that appear while someone types, from [Open-Meteo](https://open-meteo.com) and [GeoNames](https://www.geonames.org) | |
-| Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page |
+| Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page. It pays out in Circle's test dollars from a small stock of ours on Ethereum and Arc, or in `TUSD` when the tip is under a dollar or the stock is low |
 
 Before real money could flow, Seabe would need:
 

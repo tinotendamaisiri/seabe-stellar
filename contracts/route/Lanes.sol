@@ -2,6 +2,7 @@
 pragma solidity ^0.8.30;
 
 interface IERC20Lane {
+    function transfer(address to, uint256 amount) external returns (bool);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
 
@@ -50,6 +51,7 @@ interface IAxelarGasService {
 abstract contract Lane {
     error OnlyRoute();
     error RouteIsSet();
+    error OnlyOpener();
 
     IERC20Lane public immutable dollar;
     address private immutable opener;
@@ -87,6 +89,15 @@ abstract contract Lane {
         carry(abi.encodePacked(uint64(amount), hook[32:]));
     }
 
+    /// The dock has paid out what is locked here, so Seabe takes it to fill the dock again.
+    function collect(address to, uint256 amount) external {
+        if (msg.sender != opener) revert OnlyOpener();
+        require(dollar.transfer(to, amount));
+    }
+
+    /// What the message costs right now, in the chain's own coin. The lane pays it, not the worker.
+    function fee(bytes memory message) public view virtual returns (uint256);
+
     function carry(bytes memory message) internal virtual;
 }
 
@@ -104,11 +115,16 @@ contract LayerZeroLane is Lane {
         dock = dock_;
     }
 
+    function fee(bytes memory message) public view override returns (uint256) {
+        return endpoint.quote(paramsFor(message), address(this)).nativeFee;
+    }
+
     function carry(bytes memory message) internal override {
-        ILayerZeroEndpoint.MessagingParams memory params =
-            ILayerZeroEndpoint.MessagingParams(STELLAR, dock, message, OPTIONS, false);
-        uint256 fee = endpoint.quote(params, address(this)).nativeFee;
-        endpoint.send{value: fee}(params, address(this));
+        endpoint.send{value: fee(message)}(paramsFor(message), address(this));
+    }
+
+    function paramsFor(bytes memory message) private view returns (ILayerZeroEndpoint.MessagingParams memory) {
+        return ILayerZeroEndpoint.MessagingParams(STELLAR, dock, message, OPTIONS, false);
     }
 }
 
@@ -132,6 +148,10 @@ contract AxelarLane is Lane {
         gasService = gasService_;
         chain = chain_;
         dock = dock_;
+    }
+
+    function fee(bytes memory) public pure override returns (uint256) {
+        return FEE;
     }
 
     function carry(bytes memory message) internal override {

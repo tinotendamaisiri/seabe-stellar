@@ -9,6 +9,8 @@ import { searchShares, shareNamed, sharesNamed } from "./shelf";
 import type { Abroad } from "./purse";
 import type { Tips } from "./tips";
 import type { Decision, Holding, Line, Minutes, Share } from "./types";
+import type { WayId } from "./chains";
+import { cheapest, type WayNow } from "./ways";
 import type { Diary, Worker } from "./workers";
 
 /** All that one agent knows. Nobody else at the table gets to see it. */
@@ -38,10 +40,12 @@ export type Table = {
   /** The least each person has to put in, if tonight's investment asks for one. */
   leastEach?: number;
   rates: Record<string, number>;
+  /** When the dollars have to be on Stellar to be part of the order. */
+  end: number;
 };
 
 /** Asks the AI that the worker picked, and keeps note of the one that answered. */
-async function think<S extends z.ZodType>(brief: Brief, question: Omit<Parameters<typeof ask<S>>[0], "model">) {
+async function think<S extends z.ZodType>(brief: Pick<Brief, "worker" | "ran">, question: Omit<Parameters<typeof ask<S>>[0], "model">) {
   const reply = await ask<S>({ ...question, model: brief.worker.model });
   brief.ran.add(reply.model);
   return reply;
@@ -311,6 +315,58 @@ export async function decide(
     amounts: Object.fromEntries(allowed.filter((id) => !value.refuses.includes(id)).map((id) => [id, value.dollars])),
     why: value.why.trim(),
   };
+}
+
+const small = (dollars: number) => (dollars === 0 ? "nothing" : `$${dollars.toFixed(dollars < 0.01 ? 5 : 2)}`);
+const minutes = (seconds: number) => (seconds < 90 ? `${Math.round(seconds)} seconds` : `${Math.round(seconds / 60)} minutes`);
+
+const describe = ({ way, taken, message, seconds, how }: WayNow) =>
+  `- ${way}: ${how}. Taken out of the dollars: ${small(taken)}. The message costs ${
+    message === null ? "an unknown amount" : small(message)
+  }, which Seabe pays. Lately it took ${seconds === null ? "an unknown time" : minutes(seconds)}.`;
+
+/**
+ * How the dollars get to Stellar is the agent's own business. Its person never
+ * hears of it. Anyone who checks the move can read what it picked and why.
+ */
+export async function pickWay(
+  brief: Pick<Brief, "worker" | "ran">,
+  { dollars, ways, secondsLeft }: { dollars: number; ways: WayNow[]; secondsLeft: number },
+): Promise<{ way: WayId; why: string }> {
+  const open = ways.filter(({ closed }) => !closed);
+  if (open.length === 0) throw new Error("No way to Stellar is open right now");
+  if (open.length === 1) {
+    const [only] = open;
+    return { way: only.way, why: ways.length > 1 ? "The only way that is open right now." : "The only way from there." };
+  }
+  const closed = ways.flatMap(({ way, closed }) => (closed ? [`- ${way} can't be used: ${closed}.`] : []));
+  try {
+    const { value } = await think(brief, {
+      schema: z.object({
+        way: z.enum(open.map(({ way }) => way)),
+        why: z
+          .string()
+          .describe(
+            "One plain sentence of at most 25 words for whoever checks this move: the facts that decided it, " +
+              "compared with the other ways. No names of people.",
+          ),
+      }),
+      system:
+        "You look after the money of someone who lives on tips. Their dollars are on another chain and have to " +
+        "get to their own account on Stellar. You alone pick the way. Weigh what is taken out of their money, " +
+        "what it costs Seabe, how long it takes, and whom one has to trust for the dollars to arrive. Use only " +
+        "the facts you are given.",
+      prompt:
+        `${small(dollars)} has to go. Tonight's order waits another ${minutes(secondsLeft)}. Dollars that come ` +
+        `later miss it and lie still until the next evening.\n\nThe ways right now:\n` +
+        `${[...open.map(describe), ...closed].join("\n")}\n\nWhich one do you take?`,
+    });
+    return { way: value.way, why: value.why.trim() };
+  } catch (error) {
+    // The money has to get there even when the AI doesn't answer.
+    console.error(error);
+    return { way: cheapest(open, secondsLeft).way, why: "The cheapest way in time. The AI gave no answer, so the code worked it out." };
+  }
 }
 
 /** Afterwards each agent tells its own person, and keeps a note for next time. */

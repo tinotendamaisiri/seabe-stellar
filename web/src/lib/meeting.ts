@@ -22,7 +22,9 @@ import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, samplesOf,
 const ROUNDS = 3;
 /** After this long nobody starts another round, so that time is left to buy before the server stops. */
 const TALK_MS = 150_000;
-/** The smallest order for dollars from other chains, as `deploy-abroad.ts` set it. */
+/** The server stops an evening after five minutes. By now the dollars have to be there, or the order goes without them. */
+const EVENING_MS = 245_000;
+/** The smallest order for dollars from other chains, as `deploy.ts` set it. */
 const MIN_ABROAD = 0.25;
 /** The price may rise this much while the deal is being signed. */
 const MAX_RISE = 1.01;
@@ -51,6 +53,7 @@ export async function* endDay(
   leastEach?: number,
 ): AsyncGenerator<Step> {
   const me = leaving?.address;
+  const end = Date.now() + EVENING_MS;
   const [workers, held, minimum, rates, market] = await Promise.all([
     Promise.all([workersOn(street), me ? workersOn(samplesOf(me)) : []]).then((all) => all.flat()),
     recallList<string>("meetings", street),
@@ -111,7 +114,7 @@ export async function* endDay(
     // The same people closing the same day twice hold the same meeting, and the
     // contract lets a meeting buy only once.
     const id = fingerprint([street, held.length + i, ...who].join("\n")).toString("hex");
-    yield* meet(id, street, { briefs, minimum: lowest(briefs, minimum), leastEach, rates }, market, me);
+    yield* meet(id, street, { briefs, minimum: lowest(briefs, minimum), leastEach, rates, end }, market, me);
   }
   if (tables.length === 0 && absent.length === 0) {
     yield { type: "nothing", reason: "Nobody has new tips, so there is nothing to talk about." };
@@ -181,7 +184,7 @@ async function* meet(id: string, street: string, table: Table, market: Quote[], 
       }
       bought = await buyAll(id, minutes, share, pool.parts, table);
       if (bought) yield { type: "bought", bought };
-      else result = "The dollars from other chains are still on their way, so nothing was bought tonight.";
+      else result = "Too few dollars came together in time for an order, so nothing was bought tonight.";
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       result = `The contract refused the purchase (${error.code}). All the money stayed where it was.`;
@@ -200,19 +203,19 @@ const lastOf = (trips: Trip[]) => [...new Map(trips.map((trip) => [`${trip.who}:
  * whose person's limit is below tonight's least asks all the same, so that
  * everyone can see the contract hold it to the rules.
  */
-async function* gather(id: string, parts: Pool["parts"], { briefs, leastEach = 0 }: Table): AsyncGenerator<Trip> {
+async function* gather(id: string, parts: Pool["parts"], { briefs, leastEach = 0, end }: Table): AsyncGenerator<Trip> {
   const decision = `0x${id}` as const;
   const travellers = parts.flatMap(({ who, amount }) => {
-    const { worker, home, purse } = briefs.find((b) => b.worker.address === who)!;
+    const { worker, ran, home, purse } = briefs.find((b) => b.worker.address === who)!;
     const { fromAbroad } = split(amount, home);
-    return fromAbroad > 0 ? [{ worker, purse, dollars: fromAbroad }] : [];
+    return fromAbroad > 0 ? [{ worker, ran, purse, dollars: fromAbroad }] : [];
   });
   for (const { worker, purse, canSpend } of briefs) {
     const from = purse.there.find(({ dollars }) => dollars >= leastEach);
     if (!worker.rules || !from || canSpend >= leastEach || worker.rules.dailyMax >= leastEach) continue;
     yield await askTooMuch(worker, from.id, leastEach, decision);
   }
-  yield* bringAll(travellers, decision);
+  yield* bringAll(travellers, decision, end);
 }
 
 /** A line as everyone hears it, with what the share in it costs. */

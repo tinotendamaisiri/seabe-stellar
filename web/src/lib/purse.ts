@@ -4,24 +4,27 @@ import type { ChainId } from "./chains";
 import { cents, fromUsd } from "./money";
 import { portionOf } from "./rules";
 import { dollarsOn, open } from "./route";
+import { signedFor } from "./terms";
 import type { Diary, Worker } from "./workers";
 
 /** Where someone's dollars from other chains are now. Those on Stellar have already made the journey. */
 export type Abroad = { total: number; here: number; there: { id: ChainId; dollars: number }[] };
 
-const NOTHING: Abroad = { total: 0, here: 0, there: [] };
-
 /** Circle's dollars that have arrived in someone's account on Stellar. An account that never opened for them has none. */
 export const arrived = (address: string): Promise<number> =>
   read<bigint>(deployment.usdc, "balance", { id: address }).then(fromUsd, () => 0);
 
-export async function readAbroad({ address, abroad }: Pick<Worker, "address" | "abroad">): Promise<Abroad> {
-  const ways = open.filter((id) => abroad?.signed[id]);
-  if (!abroad || ways.length === 0) return NOTHING;
-  const [here, there] = await Promise.all([
-    arrived(address),
-    Promise.all(ways.map(async (id) => ({ id, dollars: await dollarsOn(id, abroad.address) }))),
-  ]);
+/** What someone still has on other chains. It counts once their rules are signed for the contract there. */
+export const waiting = ({ abroad }: Pick<Worker, "abroad">): Promise<Abroad["there"]> =>
+  Promise.all(
+    open
+      .filter((id) => signedFor(id, abroad))
+      .map(async (id) => ({ id, dollars: await dollarsOn(id, abroad!.address) })),
+  );
+
+export async function readAbroad(worker: Pick<Worker, "address" | "abroad">): Promise<Abroad> {
+  if (!worker.abroad) return { total: 0, here: 0, there: [] };
+  const [here, there] = await Promise.all([arrived(worker.address), waiting(worker)]);
   const total = there.reduce((sum, { dollars }) => sum + dollars, here);
   return { total, here, there: there.filter(({ dollars }) => dollars > 0).sort((a, b) => b.dollars - a.dollars) };
 }

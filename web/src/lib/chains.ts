@@ -1,4 +1,6 @@
-const ETHEREUM = {
+/** The chains that tips can be paid out on. Seabe has a contract on each. Browsers use this too. */
+export const CHAINS = {
+  sepolia: {
     name: "Ethereum",
     chainId: 11155111,
     rpc: "https://ethereum-sepolia-rpc.publicnode.com",
@@ -6,16 +8,7 @@ const ETHEREUM = {
     domain: 0,
     usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
     explorer: "https://sepolia.etherscan.io",
-} as const;
-
-/**
- * The ways that dollars can come to Stellar, and the chain each one starts on.
- * Seabe has a contract for each, which holds the same rules. Browsers use this too.
- */
-export const CHAINS = {
-  sepolia: { ...ETHEREUM, by: "CCTP" },
-  layerzero: { ...ETHEREUM, by: "LayerZero" },
-  axelar: { ...ETHEREUM, by: "Axelar" },
+  },
   arc: {
     name: "Arc",
     chainId: 5042002,
@@ -23,17 +16,24 @@ export const CHAINS = {
     domain: 26,
     usdc: "0x3600000000000000000000000000000000000000",
     explorer: "https://testnet.arcscan.app",
-    by: "CCTP",
   },
 } as const;
 export type ChainId = keyof typeof CHAINS;
-/** Circle's own way takes seconds, so it is the one that new accounts are set up for. */
-export const USUAL: ChainId[] = ["sepolia", "arc"];
-/** These lock the dollars on one side, and Seabe's dock pays them out on the other. */
-export const isLane = (id: ChainId) => CHAINS[id].by !== "CCTP";
+
+/** Who can carry dollars to Stellar. The agent picks one of them for each move. */
+export const WAYS = { cctp: "CCTP", layerzero: "LayerZero", axelar: "Axelar" } as const;
+export type WayId = keyof typeof WAYS;
+/** The ways that start on each chain, in the order in which Seabe's contract there numbers them. */
+export const WAYS_FROM: Record<ChainId, WayId[]> = {
+  sepolia: ["cctp", "layerzero", "axelar"],
+  arc: ["cctp"],
+};
 
 /** Burns dollars on one chain, so that they can be made again on another. The same address on all of them. */
 export const MESSENGER = "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA";
+/** Circle's side that takes dollars in: on Ethereum, and on Stellar for the way back. */
+export const TRANSMITTER = "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275";
+export const STELLAR_MESSENGER = "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP";
 /** On Stellar: makes the dollars again and passes them on to someone's account. */
 export const FORWARDER = "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ";
 /** Circle's test dollar on Stellar, which has 7 decimals there. */

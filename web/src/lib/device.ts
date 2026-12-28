@@ -110,7 +110,7 @@ export async function act(action: Action): Promise<void> {
 export async function openAbroad(address: string, limits: { dailyMax: number; keep: number }): Promise<void> {
   const key = keyOf(address);
   const terms = await call<Terms>(`accounts/${address}/abroad?at=${ethereumKey(key).address}`, "GET", undefined, address);
-  if (Object.keys(terms.versions).length === 0) return;
+  if (Object.keys(terms.next).length === 0) return;
   const abroad = await signAbroad(key, limits.dailyMax, terms);
   await act({ kind: "abroad", address, ...limits, abroad });
 }

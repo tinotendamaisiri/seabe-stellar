@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BadRequest } from "./errors";
-import { tipByCard } from "./tips";
+import { payOut } from "./payout";
 
 /**
  * Card and Apple Pay tips through Stripe's own payment page, so that a client
@@ -69,19 +69,19 @@ export async function openPayment(
  * tabs, so the first to claim the payment wins: Stripe refuses a second claim
  * under the same key.
  */
-export async function deliver(id: string): Promise<{ dollars: number; hash?: string }> {
+export async function deliver(id: string): Promise<{ dollars: number; url?: string }> {
   const path = `/${encodeURIComponent(id)}`;
   const { payment_status, metadata } = await stripe(path);
   if (payment_status !== "paid") throw new BadRequest("This payment hasn’t gone through.");
   const dollars = Number(metadata.dollars);
-  if (metadata.claim) return { dollars, hash: metadata.hash };
+  if (metadata.claim) return { dollars, url: metadata.payout };
   try {
     await stripe(path, { "metadata[claim]": randomUUID() }, `claim-${id}`);
   } catch {
     return { dollars };
   }
   const workers = Object.entries(metadata).flatMap(([name, value]) => (/^worker\d+$/.test(name) ? [value] : []));
-  const hash = await tipByCard(workers, dollars);
-  await stripe(path, { "metadata[hash]": hash }).catch(console.error);
-  return { dollars, hash };
+  const url = await payOut(workers, dollars);
+  await stripe(path, { "metadata[payout]": url }).catch(console.error);
+  return { dollars, url };
 }

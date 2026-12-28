@@ -1,16 +1,44 @@
 {
-  "routes": {
-    "arc": "0x8f51808fdfe74bc43e8a93b1db6c8b3028e987d1",
-    "sepolia": "0x8f51808fdfe74bc43e8a93b1db6c8b3028e987d1",
-    "layerzero": "0x43573bf14f38b25e6cb4656fc6c6b1c2fbb86cfe",
-    "axelar": "0x60965c6b374aae20d652214ee590bb8964909897"
+  "contracts": {
+    "sepolia": {
+      "address": "0xd2f07d36f5397ac73ea9a7a2efd9b202f4ed893c",
+      "since": 12427383
+    },
+    "arc": {
+      "address": "0x7e11fc47057cfd232d8b008250b5e98c9b0b54d0",
+      "since": 79638748
+    }
   },
-  "since": {
-    "arc": 79620624,
-    "sepolia": 12426691,
-    "layerzero": 12426766,
-    "axelar": 12426775
+  "lanes": {
+    "layerzero": "0xdf91ef020b32a3f7756a035539170f063b14f98d",
+    "axelar": "0xa1143dadaeae3054810c4034ea8727143d35dfee"
   },
+  "earlier": [
+    {
+      "chain": "arc",
+      "way": "cctp",
+      "address": "0x8f51808fdfe74bc43e8a93b1db6c8b3028e987d1",
+      "since": 79620624
+    },
+    {
+      "chain": "sepolia",
+      "way": "cctp",
+      "address": "0x8f51808fdfe74bc43e8a93b1db6c8b3028e987d1",
+      "since": 12426691
+    },
+    {
+      "chain": "sepolia",
+      "way": "layerzero",
+      "address": "0x43573bf14f38b25e6cb4656fc6c6b1c2fbb86cfe",
+      "since": 12426766
+    },
+    {
+      "chain": "sepolia",
+      "way": "axelar",
+      "address": "0x60965c6b374aae20d652214ee590bb8964909897",
+      "since": 12426775
+    }
+  ],
   "abi": [
     {
       "inputs": [
@@ -20,9 +48,9 @@
           "type": "address"
         },
         {
-          "internalType": "contract ITokenMessenger",
-          "name": "messenger_",
-          "type": "address"
+          "internalType": "contract ITokenMessenger[]",
+          "name": "ways_",
+          "type": "address[]"
         },
         {
           "internalType": "bytes32",
@@ -41,6 +69,17 @@
     {
       "inputs": [],
       "name": "NoRules",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint8",
+          "name": "way",
+          "type": "uint8"
+        }
+      ],
+      "name": "NoSuchWay",
       "type": "error"
     },
     {
@@ -84,6 +123,12 @@
           "internalType": "uint256",
           "name": "amount",
           "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint8",
+          "name": "way",
+          "type": "uint8"
         },
         {
           "indexed": false,
@@ -190,19 +235,6 @@
       "type": "function"
     },
     {
-      "inputs": [],
-      "name": "messenger",
-      "outputs": [
-        {
-          "internalType": "contract ITokenMessenger",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
       "inputs": [
         {
           "internalType": "address",
@@ -218,6 +250,11 @@
           "internalType": "bytes32",
           "name": "decision",
           "type": "bytes32"
+        },
+        {
+          "internalType": "uint8",
+          "name": "way",
+          "type": "uint8"
         },
         {
           "internalType": "bytes",
@@ -312,6 +349,25 @@
       "name": "setRules",
       "outputs": [],
       "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "name": "ways",
+      "outputs": [
+        {
+          "internalType": "contract ITokenMessenger",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
       "type": "function"
     }
   ]

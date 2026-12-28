@@ -20,8 +20,9 @@ interface ITokenMessenger {
 }
 
 /// Moves a worker's dollars to their own account on Stellar, inside the rules
-/// that the worker signed. Their agent decides when and how much. It can't
-/// change the rules, go over them, or send the money anywhere else.
+/// that the worker signed. Their agent decides when, how much, and over which
+/// way. It can't change the rules, go over them, or send the money anywhere
+/// else. All ways count towards one daily limit.
 contract SeabeRoute {
     struct Rules {
         /// The one key that can agree to a move for this worker.
@@ -45,30 +46,34 @@ contract SeabeRoute {
     error WrongSignature();
     /// This decision has already moved this worker's money.
     error AlreadyMoved();
+    /// There is no way with this number.
+    error NoSuchWay(uint8 way);
 
     event RulesSet(address indexed worker, address indexed agent, uint256 dailyMax, string account);
-    event Moved(address indexed worker, bytes32 indexed decision, uint256 amount, string account);
+    event Moved(address indexed worker, bytes32 indexed decision, uint256 amount, uint8 way, string account);
 
     bytes32 private constant RULES =
         keccak256("Rules(address worker,address agent,uint64 dailyMax,string account,uint32 version)");
-    bytes32 private constant MOVE = keccak256("Move(address worker,uint256 amount,bytes32 decision)");
+    bytes32 private constant MOVE = keccak256("Move(address worker,uint256 amount,bytes32 decision,uint8 way)");
     /// Stellar, in Circle's numbering of chains.
     uint32 private constant STELLAR = 27;
     /// Asks Circle to vouch for a move within seconds, for a fee of about 0.01%.
     uint32 private constant FAST = 1000;
 
     IERC20 public immutable dollar;
-    ITokenMessenger public immutable messenger;
     /// Circle's contract on Stellar that passes the dollars on to the account.
     bytes32 public immutable forwarder;
     bytes32 public immutable domain;
 
+    /// Who carries the dollars: Circle first, and then our lanes, which have the shape of Circle's messenger.
+    /// They are set once, when this contract is made.
+    ITokenMessenger[] public ways;
     mapping(address worker => Rules) private rules;
     mapping(address worker => mapping(bytes32 decision => bool)) public hasMoved;
 
-    constructor(IERC20 dollar_, ITokenMessenger messenger_, bytes32 forwarder_) {
+    constructor(IERC20 dollar_, ITokenMessenger[] memory ways_, bytes32 forwarder_) {
         dollar = dollar_;
-        messenger = messenger_;
+        ways = ways_;
         forwarder = forwarder_;
         domain = keccak256(
             abi.encode(
@@ -79,7 +84,7 @@ contract SeabeRoute {
                 address(this)
             )
         );
-        dollar_.approve(address(messenger_), type(uint256).max);
+        for (uint256 i; i < ways_.length; i++) dollar_.approve(address(ways_[i]), type(uint256).max);
     }
 
     function rulesOf(address worker) external view returns (Rules memory) {
@@ -102,13 +107,14 @@ contract SeabeRoute {
     }
 
     /// Moves money for one decision of the agents, once. The agent signs it.
-    function move(address worker, uint256 amount, bytes32 decision, bytes calldata signature) external {
+    function move(address worker, uint256 amount, bytes32 decision, uint8 way, bytes calldata signature) external {
         Rules storage mine = rules[worker];
         if (mine.agent == address(0)) revert NoRules();
-        if (signer(keccak256(abi.encode(MOVE, worker, amount, decision)), signature) != mine.agent) {
+        if (signer(keccak256(abi.encode(MOVE, worker, amount, decision, way)), signature) != mine.agent) {
             revert WrongSignature();
         }
         if (hasMoved[worker][decision]) revert AlreadyMoved();
+        if (way >= ways.length) revert NoSuchWay(way);
 
         uint32 today = uint32(block.timestamp / 1 days);
         uint256 moved = mine.day == today ? mine.moved : 0;
@@ -119,10 +125,14 @@ contract SeabeRoute {
         hasMoved[worker][decision] = true;
 
         require(dollar.transferFrom(worker, address(this), amount));
-        messenger.depositForBurnWithHook(
-            amount, STELLAR, forwarder, address(dollar), forwarder, amount / 1000 + 1, FAST, hook(mine.account)
+        carry(ways[way], amount, mine.account);
+        emit Moved(worker, decision, amount, way, mine.account);
+    }
+
+    function carry(ITokenMessenger way, uint256 amount, string memory account) private {
+        way.depositForBurnWithHook(
+            amount, STELLAR, forwarder, address(dollar), forwarder, amount / 1000 + 1, FAST, hook(account)
         );
-        emit Moved(worker, decision, amount, mine.account);
     }
 
     /// Tells Circle's contract on Stellar whose account the dollars are for.

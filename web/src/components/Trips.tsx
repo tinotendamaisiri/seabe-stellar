@@ -1,10 +1,9 @@
-import { CHAINS } from "@/lib/chains";
 import { showUsd } from "@/lib/money";
 import type { Trip } from "@/lib/types";
 
 type Props = { trips: Trip[]; me?: string };
 
-/** The dollars that came to Stellar for tonight, and those that a person's rules held back. */
+/** The dollars on their way into tonight's order, and those that a person's rules held back. */
 export function Trips({ trips, me }: Props) {
   if (trips.length === 0) return null;
   return (
@@ -20,7 +19,7 @@ export function Trips({ trips, me }: Props) {
               </p>
             ) : (
               <p>
-                {whose} {showUsd(dollars)}, {CHAINS[from].name} to Stellar over {CHAINS[from].by}
+                {whose} {showUsd(dollars)} {landed ? "arrived for the order" : isLate ? "will arrive after the order" : "is on its way"}
               </p>
             )}
             <span>
@@ -32,7 +31,6 @@ export function Trips({ trips, me }: Props) {
                   Arrived
                 </a>
               )}
-              {!refused && !landed && <small>{isLate ? "Arrives later" : "On its way"}</small>}
             </span>
           </li>
         );

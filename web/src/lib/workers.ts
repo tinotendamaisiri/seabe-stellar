@@ -6,12 +6,11 @@ import { recall, recallList } from "./locker";
 import { noteKey } from "./secrets";
 import { cents, fromShares, fromUsd } from "./money";
 import { server } from "./network";
-import { CHAINS } from "./chains";
-import { freshAbroad, readAbroad } from "./purse";
+import { freshAbroad, readAbroad, waiting } from "./purse";
 import { models } from "./models";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
-import type { Abroad } from "./terms";
+import { type Abroad, isSigned } from "./terms";
 import { canMeet, seat } from "./tables";
 import { tipHistory, type Tips, tipsSince } from "./tips";
 import type {
@@ -160,6 +159,12 @@ async function readAround(me: Worker): Promise<AccountView["around"]> {
     );
 }
 
+/** Those who have something to bring to the table, whichever chain it is on. */
+async function tipped(workers: Worker[], tips: Map<string, Tips>): Promise<Worker[]> {
+  const abroad = await Promise.all(workers.map(waiting));
+  return workers.filter(({ address }, i) => tips.get(address)!.dollars > 0 || abroad[i].length > 0);
+}
+
 /** What someone with an account of their own sees: themselves, and who their agent can meet. */
 export async function readAccount(me: Worker): Promise<AccountView> {
   const { sequence: ledger } = await server.getLatestLedger();
@@ -179,7 +184,7 @@ export async function readAccount(me: Worker): Promise<AccountView> {
     const left = await Promise.all(workers.map(({ address }) => leftToday(address)));
     return workers.filter((_, i) => left[i] > 0);
   };
-  const others = group.filter((w) => w.address !== me.address && tips.get(w.address)!.dollars > 0);
+  const others = await tipped(group.filter((w) => w.address !== me.address), tips);
   const purse = await readAbroad(me);
   const fresh = freshAbroad(purse, diaries.get(me.address)!);
   const mine = tips.get(me.address)!;
@@ -190,12 +195,8 @@ export async function readAccount(me: Worker): Promise<AccountView> {
     ledger,
     me: show(me, tips, holdings),
     rules: me.rules,
-    ethereum: me.abroad?.address,
-    abroad: [
-      { from: "Stellar", dollars: purse.here },
-      ...purse.there.map(({ id, dollars }) => ({ from: CHAINS[id].name, dollars })),
-    ].filter(({ dollars }) => dollars > 0),
-    balance: fromUsd(balance),
+    ethereum: isSigned(me.abroad) ? me.abroad?.address : undefined,
+    balance: cents(fromUsd(balance) + purse.total),
     shifts: me.shifts ?? [],
     zone: me.zone ?? "UTC",
     around,

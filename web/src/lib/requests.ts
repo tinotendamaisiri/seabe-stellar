@@ -49,11 +49,13 @@ export const Changes = Profile.pick({ goals: true, reach: true })
   .partial();
 const hex = z.custom<`0x${string}`>((v) => typeof v === "string" && /^0x[0-9a-fA-F]{2,200}$/.test(v), "Not hex");
 const count = z.string().regex(/^\d{1,30}$/);
+const evmAddress = hex.refine((v) => v.length === 42, "Not an Ethereum address");
 const AbroadBody = z.object({
-  address: hex.refine((v) => v.length === 42, "Not an Ethereum address"),
+  address: evmAddress,
   signed: z.partialRecord(
     z.enum(Object.keys(CHAINS) as [ChainId, ...ChainId[]]),
     z.object({
+      route: evmAddress,
       rules: z.object({ dailyMax: count, account: address, version: z.number().int().positive(), signature: hex }),
       allowance: z.object({ value: count, deadline: count, v: z.number(), r: hex, s: hex }),
     }),

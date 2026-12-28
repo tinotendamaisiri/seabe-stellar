@@ -1,8 +1,11 @@
+import { Address as Account, nativeToScVal } from "@stellar/stellar-sdk";
 import { type Abi, type Address, BaseError, ContractFunctionRevertedError, erc20Abi, type Hex, parseAbi } from "viem";
+import deployment from "../deployment.json";
 import route from "../route.json";
 import { write } from "./chain";
-import { type ChainId, CHAINS, FORWARDER } from "./chains";
-import { evmAgent, known, reader, relayer, sender } from "./evm";
+import { type ChainId, CHAINS, FORWARDER, USUAL } from "./chains";
+import { evmAgent, feesOn, known, reader, relayer, sender } from "./evm";
+import { server } from "./network";
 import { fromUnits, type Signed, signMove, type Terms, toUnits } from "./terms";
 
 /**
@@ -38,23 +41,24 @@ const inLine = <T>(run: () => Promise<T>): Promise<T> => {
   line = mine.catch(() => {});
   return mine;
 };
-const next = new Map<ChainId, number>();
+const next = new Map<number, number>();
 
 type Call = { address: Address; abi: Abi; functionName: string; args: unknown[]; gas?: bigint };
 
 /** Sends one call and pays for it. The relayer has no say in what it does. */
 async function pay(id: ChainId, call: Call): Promise<Hex> {
   const account = relayer();
+  const { chainId } = CHAINS[id];
   const gas = call.gas ?? ((await reader(id).estimateContractGas({ ...call, account })) * 13n) / 10n;
   return inLine(async () => {
     const waiting = await reader(id).getTransactionCount({ address: account.address, blockTag: "pending" });
-    const nonce = Math.max(waiting, next.get(id) ?? 0);
+    const nonce = Math.max(waiting, next.get(chainId) ?? 0);
     try {
-      const hash = await sender(id, account).writeContract({ ...call, gas, nonce, chain: known[id], account });
-      next.set(id, nonce + 1);
+      const hash = await sender(id, account).writeContract({ ...call, ...feesOn(id), gas, nonce, chain: known[id], account });
+      next.set(chainId, nonce + 1);
       return hash;
     } catch (error) {
-      next.delete(id);
+      next.delete(chainId);
       throw error;
     }
   });
@@ -92,10 +96,10 @@ export async function enforce(id: ChainId, worker: Address, { rules, allowance }
 export const open = Object.keys(routes) as ChainId[];
 
 /** What a worker's device needs to know before it signs their rules for each chain. */
-export const termsFor = async (account: string, worker: Address): Promise<Terms> => ({
+export const termsFor = async (account: string, worker: Address, ways = USUAL): Promise<Terms> => ({
   agent: evmAgent(account).address,
   versions: Object.fromEntries(
-    await Promise.all(open.map(async (id) => [id, (await rulesOn(id, worker)).version + 1])),
+    await Promise.all(open.filter((id) => ways.includes(id)).map(async (id) => [id, (await rulesOn(id, worker)).version + 1])),
   ),
 });
 
@@ -146,6 +150,21 @@ export async function vouched(id: ChainId, hash: Hex, seconds = 600): Promise<Vo
     if (found?.status === "complete") return found;
   }
   throw new Error(`Circle hasn't vouched for ${hash} yet`);
+}
+
+/** Where the dock's records of tonight begin, to look through once the dollars have left. */
+export const ledgerNow = async () => (await server.getLatestLedger()).sequence;
+
+/** Waits until LayerZero or Axelar delivers the message and Seabe's dock pays the dollars out. */
+export async function docked(account: string, since: number, seconds: number): Promise<string> {
+  const topics = [[nativeToScVal("landed", { type: "symbol" }).toXDR("base64"), new Account(account).toScVal().toXDR("base64")]];
+  const filters = [{ type: "contract" as const, contractIds: [deployment.dock], topics }];
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
+    const { events } = await server.getEvents({ startLedger: since, filters }).catch(() => ({ events: [] }));
+    if (events.length > 0) return events[0].txHash;
+    await new Promise((r) => setTimeout(r, 6000));
+  }
+  throw new Error(`Nothing has landed for ${account} yet`);
 }
 
 /** Makes the dollars again on Stellar, in the worker's own account. */

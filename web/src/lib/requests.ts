@@ -1,6 +1,7 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { isOutOfCredit } from "./ai";
+import { CHAINS, type ChainId } from "./chains";
 import { isZone } from "./clock";
 import { BadRequest } from "./errors";
 import type { Suggestion } from "./geography";
@@ -51,7 +52,7 @@ const count = z.string().regex(/^\d{1,30}$/);
 const AbroadBody = z.object({
   address: hex.refine((v) => v.length === 42, "Not an Ethereum address"),
   signed: z.partialRecord(
-    z.enum(["sepolia", "arc"]),
+    z.enum(Object.keys(CHAINS) as [ChainId, ...ChainId[]]),
     z.object({
       rules: z.object({ dailyMax: count, account: address, version: z.number().int().positive(), signature: hex }),
       allowance: z.object({ value: count, deadline: count, v: z.number(), r: hex, s: hex }),

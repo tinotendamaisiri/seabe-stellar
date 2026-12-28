@@ -25,7 +25,7 @@ export type Row = {
 export type Proof = {
   rows: Row[];
   /** What Seabe's contracts themselves have on record, by chain. */
-  chains: { id: ChainId; name: string; url: string; moves: number; people: number; dollars: number }[];
+  chains: { id: ChainId; name: string; by: string; url: string; moves: number; people: number; dollars: number }[];
 };
 
 const MOVED = parseAbiItem(
@@ -50,7 +50,7 @@ async function countOn(id: ChainId): Promise<Proof["chains"][number]> {
   );
   const moves = found.flat();
   return {
-    ...{ id, name: CHAINS[id].name, url: `${CHAINS[id].explorer}/address/${address}`, moves: moves.length },
+    ...{ id, name: CHAINS[id].name, by: CHAINS[id].by, url: `${CHAINS[id].explorer}/address/${address}`, moves: moves.length },
     people: new Set(moves.map(({ args }) => args.worker)).size,
     dollars: fromUnits(moves.reduce((sum, { args }) => sum + (args.amount ?? 0n), 0n)),
   };

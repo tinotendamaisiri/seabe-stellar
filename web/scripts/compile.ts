@@ -4,13 +4,13 @@ import type { Abi, Hex } from "viem";
 
 const solc = createRequire(import.meta.url)("solc") as { compile: (input: string) => string };
 
-/** Compiles contracts/route/SeabeRoute.sol. */
-export function compile(): { abi: Abi; bytecode: Hex } {
+/** Compiles one contract from contracts/route. */
+export function compile(file = "SeabeRoute.sol", name = "SeabeRoute"): { abi: Abi; bytecode: Hex } {
   const { contracts, errors = [] } = JSON.parse(
     solc.compile(
       JSON.stringify({
         language: "Solidity",
-        sources: { "SeabeRoute.sol": { content: readFileSync("../contracts/route/SeabeRoute.sol", "utf8") } },
+        sources: { [file]: { content: readFileSync(`../contracts/route/${file}`, "utf8") } },
         settings: {
           optimizer: { enabled: true, runs: 1000 },
           outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } },
@@ -19,6 +19,6 @@ export function compile(): { abi: Abi; bytecode: Hex } {
     ),
   );
   for (const { formattedMessage } of errors) console.log(formattedMessage);
-  const { abi, evm } = contracts["SeabeRoute.sol"].SeabeRoute;
+  const { abi, evm } = contracts[file][name];
   return { abi, bytecode: `0x${evm.bytecode.object}` };
 }

@@ -16,10 +16,11 @@ export const arrived = (address: string): Promise<number> =>
   read<bigint>(deployment.usdc, "balance", { id: address }).then(fromUsd, () => 0);
 
 export async function readAbroad({ address, abroad }: Pick<Worker, "address" | "abroad">): Promise<Abroad> {
-  if (!abroad || open.length === 0) return NOTHING;
+  const ways = open.filter((id) => abroad?.signed[id]);
+  if (!abroad || ways.length === 0) return NOTHING;
   const [here, there] = await Promise.all([
     arrived(address),
-    Promise.all(open.map(async (id) => ({ id, dollars: await dollarsOn(id, abroad.address) }))),
+    Promise.all(ways.map(async (id) => ({ id, dollars: await dollarsOn(id, abroad.address) }))),
   ]);
   const total = there.reduce((sum, { dollars }) => sum + dollars, here);
   return { total, here, there: there.filter(({ dollars }) => dollars > 0).sort((a, b) => b.dollars - a.dollars) };

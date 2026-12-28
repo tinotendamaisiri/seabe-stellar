@@ -20,7 +20,7 @@ export function Trips({ trips, me }: Props) {
               </p>
             ) : (
               <p>
-                {whose} {showUsd(dollars)}, {CHAINS[from].name} to Stellar
+                {whose} {showUsd(dollars)}, {CHAINS[from].name} to Stellar over {CHAINS[from].by}
               </p>
             )}
             <span>

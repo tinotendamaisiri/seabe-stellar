@@ -78,10 +78,24 @@ function client(contractId: string, publicKey?: string): Promise<contract.Client
   return found;
 }
 
+/** The network's public server turns calls away while too many people ask at once. */
+async function whenFree<T>(run: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await run();
+    } catch (error) {
+      const { code, message } = error as { code?: number; message?: string };
+      const isFull = code === -32004 || /queue full|Too Many Requests|429/i.test(String(message));
+      if (!isFull || tries === 6) throw error;
+      await new Promise((r) => setTimeout(r, 500 * tries * (0.5 + Math.random())));
+    }
+  }
+}
+
 /** Runs a call without sending it. A refusal is read from the simulation. */
 async function simulate(contractId: string, method: string, args: Args, publicKey?: string) {
   const calls = (await client(contractId, publicKey)) as unknown as Record<string, Method>;
-  const tx = await calls[method](args);
+  const tx = await whenFree(() => calls[method](args));
   if (tx.simulation && rpc.Api.isSimulationError(tx.simulation)) {
     throw refusal(tx.simulation.error, contractId);
   }
@@ -159,7 +173,7 @@ export const send = (role: Role, operations: Approved[], isContractCall = false)
     }).setTimeout(60);
     for (const operation of operations) builder.addOperation(operation(key.publicKey()));
     const built = builder.build();
-    const tx = isContractCall ? await server.prepareTransaction(built) : built;
+    const tx = isContractCall ? await whenFree(() => server.prepareTransaction(built)) : built;
     tx.sign(courier, key);
     const sent = await server.sendTransaction(tx);
     if (sent.status !== "PENDING") {

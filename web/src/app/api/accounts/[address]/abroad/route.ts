@@ -1,4 +1,5 @@
 import { type Address, isAddress } from "viem";
+import { type ChainId, CHAINS } from "@/lib/chains";
 import { BadRequest } from "@/lib/errors";
 import { onOwnDevice, respond } from "@/lib/requests";
 import { termsFor } from "@/lib/route";
@@ -9,7 +10,10 @@ type Context = { params: Promise<{ address: string }> };
 export const GET = (request: Request, { params }: Context) =>
   respond(async () => {
     const { address } = await onOwnDevice(request, (await params).address);
-    const at = new URL(request.url).searchParams.get("at") ?? "";
+    const { searchParams } = new URL(request.url);
+    const at = searchParams.get("at") ?? "";
     if (!isAddress(at)) throw new BadRequest("Not an Ethereum address");
-    return termsFor(address, at as Address);
+    const way = searchParams.get("way");
+    if (way !== null && !(way in CHAINS)) throw new BadRequest("Seabe doesn’t know that way");
+    return termsFor(address, at as Address, way ? [way as ChainId] : undefined);
   });

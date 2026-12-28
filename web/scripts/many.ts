@@ -5,10 +5,12 @@
  * We make and fund these accounts ourselves.
  *
  *   npx tsx scripts/many.ts join 0 500     opens accounts 0 to 499
+ *   npx tsx scripts/many.ts wishes 0 500   saves their goals again, if people.ts has new ones
  *   npx tsx scripts/many.ts fund 0 500     sends them test dollars
  *   npx tsx scripts/many.ts day 0 500      ends the day for their groups
  *
- * Accounts from 500 on are for trying it out with a few people first.
+ * Accounts 600 to 607 come over LayerZero, and 700 to 707 over Axelar.
+ * The others from 500 on are for trying it out with a few people first.
  *
  * Each step looks at what is done already, so it can be stopped and started
  * again without paying anyone twice.
@@ -16,11 +18,11 @@
 import type { Keypair } from "@stellar/stellar-sdk";
 import { erc20Abi } from "viem";
 import { approve } from "../src/lib/approve";
-import { CHAINS } from "../src/lib/chains";
-import { known, reader, relayer, sender } from "../src/lib/evm";
+import { type ChainId, CHAINS, isLane, USUAL } from "../src/lib/chains";
+import { feesOn, known, reader, relayer, sender } from "../src/lib/evm";
 import { limitsOf } from "../src/lib/rules";
 import { readSteps } from "../src/lib/steps";
-import { ethereumKey, signAbroad, type Terms, toUnits } from "../src/lib/terms";
+import { ethereumKey, fromUnits, signAbroad, type Terms, toUnits } from "../src/lib/terms";
 import type { Action, Rules, ToSign } from "../src/lib/types";
 import { keyOf, LIMITED, LIMITED_GROUP, personAt } from "./people";
 
@@ -73,6 +75,12 @@ async function each<T>(items: T[], atOnce: number, run: (item: T) => Promise<unk
   console.log(`${items.length - failed} of ${items.length} done`);
 }
 
+/** What it costs on Arc to set down one person's rules and move their dollars. */
+const ARC_FEES = 0.03;
+
+/** The rules they sign: for Circle's way on every chain, or for LayerZero or Axelar alone. */
+const waysOf = ({ from }: { from: ChainId }) => (isLane(from) ? [from] : USUAL.filter((id) => open.includes(id)));
+
 const accounts = numbers.map((n) => ({ n, key: keyOf(n), person: personAt(n) }));
 const saved = async () => {
   const found = new Map<string, Awaited<ReturnType<typeof readWorkers>>[number]>();
@@ -98,17 +106,26 @@ if (step === "join") {
     ),
   );
   const joined = await saved();
-  const without = accounts.filter(({ key }) => {
+  const without = accounts.filter(({ key, person }) => {
     const worker = joined.get(key.publicKey());
-    return worker && open.some((id) => !worker.abroad?.signed[id]);
+    return worker && waysOf(person).some((id) => !worker.abroad?.signed[id]);
   });
   await each(without, 8, async ({ key, person }) => {
     const address = key.publicKey();
     const at = ethereumKey(key).address;
-    const terms = await call<Terms>(`accounts/${address}/abroad?at=${at}`, "GET", undefined, key);
+    const terms = await call<Terms>(`accounts/${address}/abroad?at=${at}${isLane(person.from) ? `&way=${person.from}` : ""}`, "GET", undefined, key);
     const limits = limitsOf(person.rules as Rules);
     await act({ kind: "abroad", address, ...limits, abroad: await signAbroad(key, limits.dailyMax, terms) }, [key]);
   });
+}
+
+if (step === "wishes") {
+  const there = await saved();
+  const changed = accounts.filter(({ key, person }) => {
+    const worker = there.get(key.publicKey());
+    return worker && worker.goals !== person.goals;
+  });
+  await each(changed, 8, ({ key, person }) => call(`workers/${key.publicKey()}`, "PATCH", { goals: person.goals }, key));
 }
 
 if (step === "fund") {
@@ -125,17 +142,23 @@ if (step === "fund") {
     // Someone who has money on record in Seabe was funded and has spent it.
     const there = await saved();
     const { recallList } = await import("../src/lib/locker");
-    const poor = [];
-    for (const [i, one] of mine.entries()) {
-      if (balances[i] > 0n || !there.has(one.key.publicKey())) continue;
-      if ((await recallList("trips", one.key.publicKey())).length === 0) poor.push(one);
-    }
+    const without = mine.filter(({ key }, i) => balances[i] === 0n && there.has(key.publicKey()));
+    const waiting: typeof mine = [];
+    await each(without, 8, async (one) => {
+      if ((await recallList("trips", one.key.publicKey())).length === 0) waiting.push(one);
+    });
+    // On Arc the network fees are paid in the same dollars, so some of them stay behind.
+    const fees = id === "arc" ? ARC_FEES : 0;
+    const funded = balances.filter((units) => units > 0n).length;
+    let money = fromUnits(await chain.readContract({ ...token, functionName: "balanceOf", args: [from.address] })) - funded * fees;
+    const poor = waiting.filter(({ person }) => (money -= person.dollars + fees) >= 0);
+    console.log(id, waiting.length - poor.length, "have to wait for more test dollars");
     let nonce = await chain.getTransactionCount({ address: from.address, blockTag: "pending" });
     const sent: `0x${string}`[] = [];
     for (const { key, person } of poor) {
       const args = [ethereumKey(key).address, toUnits(person.dollars)] as const;
       sent.push(
-        await sender(id, from).writeContract({ ...token, functionName: "transfer", args, nonce: nonce++, chain: known[id], account: from }),
+        await sender(id, from).writeContract({ ...token, ...feesOn(id), functionName: "transfer", args, nonce: nonce++, chain: known[id], account: from }),
       );
     }
     const receipts = await Promise.all(sent.map((hash) => chain.waitForTransactionReceipt({ hash, timeout: 180_000 })));
@@ -147,7 +170,7 @@ if (step === "day") {
   const there = await saved();
   const streets = [...new Set([...there.values()].map(({ street }) => street))];
   const limited = there.get(keyOf(LIMITED).publicKey())?.street;
-  await each(streets, 3, async (street) => {
+  await each(streets, 6, async (street) => {
     const least = street === limited ? `?least=${LIMITED_GROUP.least}` : "";
     const reply = await fetch(`${site}/api/streets/${street}/day${least}`, { method: "POST", headers });
     for await (const step of readSteps(reply)) {

@@ -14,12 +14,15 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import { STELLAR_USDC } from "../src/lib/chains";
 
 process.loadEnvFile(".env.local");
 
 const RPC_URL = "https://soroban-testnet.stellar.org";
 /** The test broker takes no order under this many dollars. */
 const MIN_ORDER = 5;
+/** Less for the dollars from other chains, because people move cents in the test. */
+const MIN_ABROAD = 0.25;
 const MAX_PRICE_AGE = 60 * 60;
 /** About a year and a half, close to the longest the network allows. */
 const PERMISSION_LEDGERS = 3_000_000;
@@ -88,36 +91,43 @@ async function deploy(name: string, args: Record<string, unknown>): Promise<stri
   return contractId;
 }
 
-const seabe = await deploy("seabe", {
-  config: {
-    token,
+/** A Seabe that buys with one kind of dollar. The broker promises to buy shares back, so workers can sell at any time. */
+async function deploySeabe(dollar: string, minOrder: number): Promise<string> {
+  const config = {
+    token: dollar,
     broker: broker.publicKey(),
-    min_order: BigInt(MIN_ORDER) * 10_000_000n,
+    min_order: BigInt(minOrder * 10_000_000),
     max_price_age: BigInt(MAX_PRICE_AGE),
-  },
-});
+  };
+  const contractId = await deploy("seabe", { config });
+  const { sequence } = await server.getLatestLedger();
+  const approval = Operation.invokeContractFunction({
+    contract: dollar,
+    function: "approve",
+    args: [
+      new Address(broker.publicKey()).toScVal(),
+      new Address(contractId).toScVal(),
+      nativeToScVal(BigInt(PLENTY) * 10_000_000n, { type: "i128" }),
+      nativeToScVal(sequence + PERMISSION_LEDGERS, { type: "u32" }),
+    ],
+  });
+  await send(broker, [approval], true);
+  return contractId;
+}
+
+const seabe = await deploySeabe(token, MIN_ORDER);
+// The second one buys with Circle's dollars, which is what arrives from other chains.
+await send(broker, [Operation.changeTrust({ asset: new Asset("USDC", STELLAR_USDC.issuer) })]);
+const abroad = await deploySeabe(STELLAR_USDC.contract, MIN_ABROAD);
 const locker = await deploy("locker", { keeper: agent.publicKey() });
 
-// The broker promises to buy shares back, so workers can sell at any time.
-const { sequence } = await server.getLatestLedger();
-const approval = Operation.invokeContractFunction({
-  contract: token,
-  function: "approve",
-  args: [
-    new Address(broker.publicKey()).toScVal(),
-    new Address(seabe).toScVal(),
-    nativeToScVal(BigInt(PLENTY) * 10_000_000n, { type: "i128" }),
-    nativeToScVal(sequence + PERMISSION_LEDGERS, { type: "u32" }),
-  ],
-});
-await send(broker, [approval], true);
-
+const file = "src/deployment.json";
 const deployment = {
-  network: "testnet",
-  seabe,
-  locker,
-  token,
+  // The dock for LayerZero and Axelar stays: scripts/dock.ts puts up a new one.
+  ...JSON.parse(readFileSync(file, "utf8")),
+  ...{ network: "testnet", seabe, abroad, locker, token },
+  usdc: STELLAR_USDC.contract,
   issuer: issuer.publicKey(),
   broker: broker.publicKey(),
 };
-writeFileSync("src/deployment.json", `${JSON.stringify(deployment, null, 2)}\n`);
+writeFileSync(file, `${JSON.stringify(deployment, null, 2)}\n`);

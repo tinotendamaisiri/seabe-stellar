@@ -15,11 +15,13 @@ export default async function ProofPage() {
   const refused = rows.filter((row) => row.refused);
   const people = chains.reduce((sum, chain) => sum + chain.people, 0);
   const dollars = chains.reduce((sum, chain) => sum + chain.dollars, 0);
+  // A route counts once real dollars have gone over it.
+  const used = chains.filter(({ moves }) => moves > 0);
   const countries = new Set(rows.map(({ country }) => country)).size;
   const totals = [
     { label: "accounts", value: people.toLocaleString("en-US") },
     { label: "countries", value: String(countries) },
-    { label: "chains to Stellar", value: String(chains.filter(({ moves }) => moves > 0).length) },
+    { label: "routes to Stellar", value: String(used.length) },
     { label: "moved", value: showUsd(dollars) },
   ];
 
@@ -37,9 +39,9 @@ export default async function ProofPage() {
       </dl>
       <p>
         Counted from Seabe’s contracts:{" "}
-        {chains.map(({ id, name, url, moves }) => (
+        {used.map(({ id, name, by, url, moves }) => (
           <a key={id} href={url} target="_blank" rel="noopener">
-            {name}, {moves} {moves === 1 ? "move" : "moves"}
+            {name} over {by}, {moves} {moves === 1 ? "move" : "moves"}
           </a>
         ))}
       </p>
@@ -71,7 +73,7 @@ export default async function ProofPage() {
                 {work}, {city}, {country} <a href={explorerAccount(wallet)} target="_blank" rel="noopener">{shortWallet(wallet)}</a>
               </p>
               <p>
-                {showUsd(dollars)} from {CHAINS[from].name}
+                {showUsd(dollars)} from {CHAINS[from].name} over {CHAINS[from].by}
                 {share && ` into ${share.name}`}
               </p>
               <span>

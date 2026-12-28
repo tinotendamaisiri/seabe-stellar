@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["contracts/*"]
+# Solidity, for the chains that tips come from.
+exclude = ["contracts/route"]
 
 [workspace.package]
 version = "1.0.0"

@@ -1,14 +1,17 @@
 import type { Hex } from "viem";
-import type { ChainId } from "./chains";
+import { type ChainId, isLane } from "./chains";
 import { explorerAt, explorerTx } from "./explorer";
 import { recallList, save } from "./locker";
 import { type Abroad, legs } from "./purse";
-import { enforce, land, moveFor, rulesOn, vouched } from "./route";
+import { docked, enforce, land, ledgerNow, moveFor, rulesOn, vouched } from "./route";
 import type { Trip } from "./types";
 import type { Worker } from "./workers";
 
 /** Dollars that left another chain, written down before we wait for them, so that they can't get lost. */
 type Sent = { from: ChainId; hash: Hex };
+
+/** LayerZero and Axelar wait until Ethereum can no longer take the transaction back. */
+const LANE_SECONDS = 25 * 60;
 
 export type Traveller = { worker: Worker; purse: Abroad; dollars: number };
 
@@ -46,12 +49,15 @@ export async function* bringAll(travellers: Traveller[], decision: Hex): AsyncGe
   };
   const travel = async ({ worker, purse, dollars }: Traveller) => {
     for (const leg of legs(dollars, purse)) {
+      const since = await ledgerNow();
       const { trip, hash } = await depart(worker, leg.id, leg.dollars, decision);
       tell(trip);
       if (trip.refused) return;
       try {
         await save([], [{ kind: "trips", about: worker.address, value: { from: leg.id, hash } satisfies Sent }]);
-        const landed = await land(await vouched(leg.id, hash, 120));
+        const landed = isLane(leg.id)
+          ? await docked(worker.address, since, LANE_SECONDS)
+          : await land(await vouched(leg.id, hash, 120));
         tell({ ...trip, landed: explorerTx(landed) });
       } catch (error) {
         console.error(error);
@@ -81,7 +87,8 @@ export const askTooMuch = async (worker: Worker, from: ChainId, dollars: number,
 export async function finishTrips(worker: Worker): Promise<void> {
   if (!worker.abroad) return;
   const last = (await recallList<Sent>("trips", worker.address)).at(-1);
-  if (!last) return;
+  // LayerZero and Axelar deliver by themselves.
+  if (!last || isLane(last.from)) return;
   try {
     await land(await vouched(last.from, last.hash, 1));
   } catch {

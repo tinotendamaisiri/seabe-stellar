@@ -9,6 +9,7 @@ import { server } from "./network";
 import { models } from "./models";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
+import type { Abroad } from "./terms";
 import { canMeet, seat } from "./tables";
 import { tipHistory, type Tips, tipsSince } from "./tips";
 import type {
@@ -42,6 +43,8 @@ export type Worker = {
   zone?: string;
   /** What they allow their agent to do. Sample workers have none. */
   rules?: Rules;
+  /** Their account on other chains, and the rules they signed for it. */
+  abroad?: Abroad;
   /** The AI their agent thinks with, if they picked one. */
   model?: string;
 };
@@ -167,6 +170,7 @@ export async function readAccount(me: Worker): Promise<AccountView> {
     ledger,
     me: show(me, tips, holdings),
     rules: me.rules,
+    ethereum: me.abroad?.address,
     balance: fromUsd(balance),
     shifts: me.shifts ?? [],
     zone: me.zone ?? "UTC",

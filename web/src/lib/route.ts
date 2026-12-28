@@ -1,0 +1,159 @@
+import { type Abi, type Address, BaseError, ContractFunctionRevertedError, erc20Abi, type Hex, parseAbi } from "viem";
+import route from "../route.json";
+import { write } from "./chain";
+import { type ChainId, CHAINS, FORWARDER } from "./chains";
+import { evmAgent, known, reader, relayer, sender } from "./evm";
+import { fromUnits, type Signed, signMove, type Terms, toUnits } from "./terms";
+
+/**
+ * Brings a worker's dollars from another chain to their own account on Stellar.
+ * Seabe's contract there holds what the worker signed against every move, and
+ * Circle's CCTP burns the dollars on one side and makes them again on the other.
+ */
+const abi = route.abi as Abi;
+const routes = route.routes as Partial<Record<ChainId, Address>>;
+const PERMIT = parseAbi(["function permit(address,address,uint256,uint256,uint8,bytes32,bytes32)"]);
+
+export function placeOf(id: ChainId) {
+  const address = routes[id];
+  if (!address) throw new Error(`Seabe has no contract on ${id} yet. Run scripts/route.ts ${id}.`);
+  return { chainId: CHAINS[id].chainId, route: address };
+}
+
+const ask = <T>(id: ChainId, functionName: string, args: unknown[]): Promise<T> =>
+  reader(id).readContract({ address: placeOf(id).route, abi, functionName, args }) as Promise<T>;
+
+export const dollarsOn = async (id: ChainId, owner: Address): Promise<number> =>
+  fromUnits(
+    await reader(id).readContract({ address: CHAINS[id].usdc, abi: erc20Abi, functionName: "balanceOf", args: [owner] }),
+  );
+
+type Known = { agent: Address; dailyMax: bigint; day: number; moved: bigint; version: number; account: string };
+export const rulesOn = (id: ChainId, worker: Address) => ask<Known>(id, "rulesOf", [worker]);
+
+/** The relayer numbers its transactions in order, so within one process they go out one by one. */
+let line: Promise<unknown> = Promise.resolve();
+const inLine = <T>(run: () => Promise<T>): Promise<T> => {
+  const mine = line.then(run, run);
+  line = mine.catch(() => {});
+  return mine;
+};
+const next = new Map<ChainId, number>();
+
+type Call = { address: Address; abi: Abi; functionName: string; args: unknown[]; gas?: bigint };
+
+/** Sends one call and pays for it. The relayer has no say in what it does. */
+async function pay(id: ChainId, call: Call): Promise<Hex> {
+  const account = relayer();
+  const gas = call.gas ?? ((await reader(id).estimateContractGas({ ...call, account })) * 13n) / 10n;
+  return inLine(async () => {
+    const waiting = await reader(id).getTransactionCount({ address: account.address, blockTag: "pending" });
+    const nonce = Math.max(waiting, next.get(id) ?? 0);
+    try {
+      const hash = await sender(id, account).writeContract({ ...call, gas, nonce, chain: known[id], account });
+      next.set(id, nonce + 1);
+      return hash;
+    } catch (error) {
+      next.delete(id);
+      throw error;
+    }
+  });
+}
+
+const settled = (id: ChainId, hash: Hex) =>
+  reader(id).waitForTransactionReceipt({ hash, timeout: 180_000 });
+
+/** Puts the worker's rules on that chain, unless they are there. */
+export async function enforce(id: ChainId, worker: Address, { rules, allowance }: Signed): Promise<Hex | null> {
+  const { route: spender } = placeOf(id);
+  const [current, allowed] = await Promise.all([
+    rulesOn(id, worker),
+    reader(id).readContract({ address: CHAINS[id].usdc, abi: erc20Abi, functionName: "allowance", args: [worker, spender] }),
+  ]);
+  const agent = evmAgent(rules.account).address;
+  const sent: Hex[] = [];
+  let hash: Hex | null = null;
+  if (current.version < rules.version) {
+    const args = [worker, agent, BigInt(rules.dailyMax), rules.account, rules.signature];
+    sent.push((hash = await pay(id, { address: spender, abi, functionName: "setRules", args })));
+  }
+  if (allowed === 0n) {
+    const { value, deadline, v, r, s } = allowance;
+    const args = [worker, spender, BigInt(value), BigInt(deadline), v, r, s];
+    sent.push(await pay(id, { address: CHAINS[id].usdc, abi: PERMIT as Abi, functionName: "permit", args }));
+  }
+  for (const receipt of await Promise.all(sent.map((one) => settled(id, one)))) {
+    if (receipt.status !== "success") throw new Error(`${id}: ${receipt.transactionHash} failed`);
+  }
+  return hash;
+}
+
+/** The chains where Seabe has a contract. */
+export const open = Object.keys(routes) as ChainId[];
+
+/** What a worker's device needs to know before it signs their rules for each chain. */
+export const termsFor = async (account: string, worker: Address): Promise<Terms> => ({
+  agent: evmAgent(account).address,
+  versions: Object.fromEntries(
+    await Promise.all(open.map(async (id) => [id, (await rulesOn(id, worker)).version + 1])),
+  ),
+});
+
+/** Gas for a move that the contract will refuse, which can't be worked out beforehand. */
+const REFUSED_GAS = 200_000n;
+
+export type Attempt = { hash: Hex; refused?: { asked: number; left: number } };
+
+/**
+ * The agent moves dollars for a decision. If the worker's rules forbid it, it is
+ * handed in all the same, so that the refusal is on the public record.
+ */
+export async function moveFor(id: ChainId, worker: Address, account: string, dollars: number, decision: Hex): Promise<Attempt> {
+  const place = placeOf(id);
+  const amount = toUnits(dollars);
+  const signature = await signMove(evmAgent(account), place, { worker, amount, decision });
+  const call: Call = { address: place.route, abi, functionName: "move", args: [worker, amount, decision, signature] };
+  try {
+    const hash = await pay(id, call);
+    const { status } = await settled(id, hash);
+    if (status !== "success") throw new Error(`${id}: ${hash} failed`);
+    return { hash };
+  } catch (error) {
+    const reverted = error instanceof BaseError && error.walk((e) => e instanceof ContractFunctionRevertedError);
+    const { errorName, args } = (reverted as ContractFunctionRevertedError | false) && (reverted as ContractFunctionRevertedError).data || {};
+    if (errorName !== "OverLimit") throw error;
+    const [asked, left] = args as [bigint, bigint];
+    const hash = await pay(id, { ...call, gas: REFUSED_GAS });
+    await settled(id, hash);
+    return { hash, refused: { asked: fromUnits(asked), left: fromUnits(left) } };
+  }
+}
+
+export const hasMoved = (id: ChainId, worker: Address, decision: Hex) => ask<boolean>(id, "hasMoved", [worker, decision]);
+
+const IRIS = "https://iris-api-sandbox.circle.com/v2/messages";
+type Vouched = { message: Hex; attestation: Hex };
+
+/** Waits until Circle vouches for the dollars that were burned. */
+export async function vouched(id: ChainId, hash: Hex, seconds = 600): Promise<Vouched> {
+  const end = Date.now() + seconds * 1000;
+  for (let wait = 3000; Date.now() < end; wait = Math.min(wait * 1.3, 15_000)) {
+    await new Promise((r) => setTimeout(r, wait));
+    const reply = await fetch(`${IRIS}/${CHAINS[id].domain}?transactionHash=${hash}`).catch(() => null);
+    if (!reply?.ok) continue;
+    const { messages = [] } = (await reply.json()) as { messages?: (Vouched & { status: string })[] };
+    const [found] = messages;
+    if (found?.status === "complete") return found;
+  }
+  throw new Error(`Circle hasn't vouched for ${hash} yet`);
+}
+
+/** Makes the dollars again on Stellar, in the worker's own account. */
+export async function land({ message, attestation }: Vouched): Promise<string> {
+  const bytes = (hex: Hex) => Buffer.from(hex.slice(2), "hex");
+  const { hash } = await write("agent", FORWARDER, "mint_and_forward", {
+    message: bytes(message),
+    attestation: bytes(attestation),
+  });
+  return hash;
+}

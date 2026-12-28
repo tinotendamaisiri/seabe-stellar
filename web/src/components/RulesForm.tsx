@@ -1,7 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { act, call } from "@/lib/device";
+import { act, call, openAbroad } from "@/lib/device";
 import { limitsOf } from "@/lib/rules";
 import type { Rules } from "@/lib/types";
 import { readRules, RulesFields } from "./RulesFields";
@@ -17,6 +17,7 @@ export function RulesForm({ address, rules, onChange }: Props) {
     const next = readRules(new FormData(event.currentTarget));
     run("Signing your rules on Stellar…", async () => {
       await act({ kind: "limits", address, ...limitsOf(next) });
+      await openAbroad(address, limitsOf(next));
       await call(`workers/${address}`, "PATCH", { rules: next }, address);
       await onChange();
     });

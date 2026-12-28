@@ -96,7 +96,7 @@ function unwrap(result: unknown): unknown {
 /** Another contract's error numbers mean something else, so only ours get a name. */
 function refusal(message: string, contractId: string): Error {
   const number = Number(message.match(/Error\(Contract, #(\d+)\)/)?.[1]);
-  const code = contractId === deployment.seabe ? REFUSALS[number - 1] : undefined;
+  const code = [deployment.seabe, deployment.abroad].includes(contractId) ? REFUSALS[number - 1] : undefined;
   return code ? new Refusal(code) : new Error(message);
 }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { count } from "@/lib/allowance";
 import { invent, inventCrews } from "@/lib/invent";
 import { respond } from "@/lib/requests";
 
@@ -12,6 +13,7 @@ export const POST = (request: Request) =>
         z.object({ company: z.string().max(200), place: z.string().max(200) }),
       ])
       .parse(await request.json());
+    await count(request, "company");
     const people = "company" in wish ? inventCrews(wish.company, wish.place) : invent(wish.description);
     return { people: await people };
   });

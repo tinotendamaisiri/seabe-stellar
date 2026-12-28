@@ -3,6 +3,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { approve } from "./approve";
 import { ACCOUNTS, MINE } from "./mine";
+import { ethereumKey, signAbroad, type Terms } from "./terms";
 import type { Action, ToSign } from "./types";
 
 /**
@@ -103,6 +104,15 @@ export async function act(action: Action): Promise<void> {
   const { draft, entries, until } = await call<ToSign>("sign", "POST", action);
   const signed = await approve(action, entries, until, workers.map(keyOf));
   await call("sign", "PUT", { draft, entries: signed });
+}
+
+/** Opens someone's account on the other chains, under the same rules, or signs new ones for it. */
+export async function openAbroad(address: string, limits: { dailyMax: number; keep: number }): Promise<void> {
+  const key = keyOf(address);
+  const terms = await call<Terms>(`accounts/${address}/abroad?at=${ethereumKey(key).address}`, "GET", undefined, address);
+  if (Object.keys(terms.versions).length === 0) return;
+  const abroad = await signAbroad(key, limits.dailyMax, terms);
+  await act({ kind: "abroad", address, ...limits, abroad });
 }
 
 export const newKeys = (count: number) => {

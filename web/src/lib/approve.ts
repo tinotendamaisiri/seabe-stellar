@@ -44,7 +44,10 @@ const PERMISSION_DAYS = 90n;
 /** Whether this is exactly the action chosen for this worker, and nothing on top. */
 function isMine(action: Action, invocation: xdr.SorobanAuthorizedInvocation, worker: string) {
   const call = read(invocation);
-  if (call?.contract !== deployment.seabe) return false;
+  const isAbroad = action.kind === "abroad";
+  const seabe = isAbroad ? deployment.abroad : deployment.seabe;
+  const token = isAbroad ? deployment.usdc : deployment.token;
+  if (call?.contract !== seabe) return false;
   const inner = invocation.subInvocations.map(read);
 
   if (action.kind === "sell") {
@@ -69,13 +72,13 @@ function isMine(action: Action, invocation: xdr.SorobanAuthorizedInvocation, wor
     mine[0].limits.daily_max === daily &&
     mine[0].limits.keep === usd(chosen.keep) &&
     inner.every((sub) => {
-      if (sub?.contract !== deployment.token) return false;
+      if (sub?.contract !== token) return false;
       const [owner, spender, amount] = sub.args;
       if (owner !== worker) return false;
       if (sub.method === "trust") return true;
       return (
         sub.method === "approve" &&
-        spender === deployment.seabe &&
+        spender === seabe &&
         amount === daily * PERMISSION_DAYS
       );
     })

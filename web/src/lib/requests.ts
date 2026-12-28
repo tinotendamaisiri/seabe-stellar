@@ -46,6 +46,18 @@ export const Changes = Profile.pick({ goals: true, reach: true })
     model: z.string().refine((id) => models().some((model) => model.id === id), "Not one of the AIs here"),
   })
   .partial();
+const hex = z.custom<`0x${string}`>((v) => typeof v === "string" && /^0x[0-9a-fA-F]{2,200}$/.test(v), "Not hex");
+const count = z.string().regex(/^\d{1,30}$/);
+const AbroadBody = z.object({
+  address: hex.refine((v) => v.length === 42, "Not an Ethereum address"),
+  signed: z.partialRecord(
+    z.enum(["sepolia", "arc"]),
+    z.object({
+      rules: z.object({ dailyMax: count, account: address, version: z.number().int().positive(), signature: hex }),
+      allowance: z.object({ value: count, deadline: count, v: z.number(), r: hex, s: hex }),
+    }),
+  ),
+});
 export const ActionBody = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("join"),
@@ -57,6 +69,7 @@ export const ActionBody = z.discriminatedUnion("kind", [
       .max(6),
   }),
   z.object({ kind: z.literal("limits"), address, dailyMax: dollars, keep: dollars }),
+  z.object({ kind: z.literal("abroad"), address, dailyMax: dollars, keep: dollars, abroad: AbroadBody }),
   z.object({ kind: z.literal("sell"), address, ticker: text(32), shares: z.number().positive() }),
 ]);
 export const SignedBody = z.object({

@@ -14,9 +14,10 @@ import { lock, noteKey, unlock } from "./secrets";
  * - street, meetings: lists of the workers and meetings of one street.
  * - streets: a list for each day of the streets that someone joined, and one of
  *   the groups that people with an account of their own are in.
+ * - uses: what costs AI time and was done today, for each account, visitor and the whole site.
  */
 type NoteKind = "worker" | "diary" | "meeting" | "handover" | "login";
-type ListKind = "streets" | "street" | "meetings";
+type ListKind = "streets" | "street" | "meetings" | "uses";
 type Entry<K> = { kind: K; about: string; value: unknown };
 
 const seal = <K extends string>(entries: Entry<K>[]) =>

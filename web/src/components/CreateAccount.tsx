@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
-import { act, keep, newKeys, notePasskey, rememberAccount } from "@/lib/device";
+import { act, keep, newKeys, notePasskey, openAbroad, rememberAccount } from "@/lib/device";
 import { makePasskey } from "@/lib/passkey";
 import { limitsOf } from "@/lib/rules";
 import type { Reach } from "@/lib/types";
@@ -53,6 +53,8 @@ export function CreateAccount() {
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
       await act({ kind: "join", people: [person] });
+      // The account works without this. The dashboard tries again if it fails now.
+      await openAbroad(address, limitsOf(rules)).catch(console.error);
       rememberAccount({ address, name: person.name });
       router.push(`/w/${address}`);
     });

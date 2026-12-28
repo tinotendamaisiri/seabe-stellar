@@ -156,6 +156,24 @@ async function lookUp(
   }
 }
 
+/** Dollars left on the prepaid plan, or null if Seabe doesn't run on one or can't tell. */
+export async function creditLeft(): Promise<number | null> {
+  const { ANTHROPIC_API_KEY, AI_GATEWAY_API_KEY, SEABE_PROVIDER } = process.env;
+  if (ANTHROPIC_API_KEY || SEABE_PROVIDER !== "token-pass") return null;
+  try {
+    const key = AI_GATEWAY_API_KEY || (await getVercelOidcToken());
+    const reply = await fetch("https://ai-gateway.vercel.sh/v1/credits", {
+      headers: { authorization: `Bearer ${key}` },
+      cache: "no-store",
+    });
+    const { token_pass } = (await reply.json()) as { token_pass?: { remaining: string | null } };
+    return token_pass?.remaining ? Number(token_pass.remaining) : null;
+  } catch (error) {
+    console.error("The plan's balance can't be read", error);
+    return null;
+  }
+}
+
 /** Whether the AI account ran out of credit, which no retry will fix. */
 export const isOutOfCredit = (error: unknown) =>
   (error as { status?: number } | null)?.status === 402;

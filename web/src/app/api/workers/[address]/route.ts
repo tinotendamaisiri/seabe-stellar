@@ -1,3 +1,4 @@
+import { count } from "@/lib/allowance";
 import { save } from "@/lib/locker";
 import { Changes, onOwnDevice, respond } from "@/lib/requests";
 import { withJobs } from "@/lib/places";
@@ -14,6 +15,7 @@ export const PATCH = (request: Request, { params }: Context) =>
   respond(async () => {
     const worker = await onOwnDevice(request, (await params).address);
     const { shifts, ...changes } = Changes.parse(await request.json());
+    if (shifts) await count(request, "job", worker.address);
     const jobs = shifts && (await withJobs(worker, shifts));
     await save([{ kind: "worker", about: worker.address, value: { ...worker, ...changes, ...jobs } }]);
     return {};

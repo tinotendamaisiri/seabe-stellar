@@ -1,5 +1,6 @@
 import type { Model } from "./models";
 import type { Check } from "./rules";
+import type { Abroad } from "./terms";
 
 /** What the browser and the server tell each other. Nothing here is secret-aware code. */
 
@@ -196,6 +197,8 @@ export type StreetView = {
 export type AccountView = {
   ledger: number;
   me: WorkerView;
+  /** Their address on Ethereum, once their rules are signed for it. */
+  ethereum?: string;
   /** Accounts from before there were rules have none until their owner sets them. */
   rules?: Rules;
   /** All the money in their account, in dollars. */
@@ -229,6 +232,8 @@ export type Action =
       samplesFor?: string;
     }
   | { kind: "limits"; address: string; dailyMax: number; keep: number }
+  /** The same limits for dollars that come from other chains. */
+  | { kind: "abroad"; address: string; dailyMax: number; keep: number; abroad: Abroad }
   | { kind: "sell"; address: string; ticker: string; shares: number };
 
 /** An action ready to sign: one entry for each worker who has to approve it. */

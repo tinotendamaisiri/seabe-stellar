@@ -8,6 +8,7 @@ import { readCommas, readPlaces } from "./places";
 import { BadRequest } from "./errors";
 import { agentKey, lock, unlock } from "./secrets";
 import { latestPrice, type Price } from "./shelf";
+import type { Abroad } from "./terms";
 import type { Action, Person, ToSign } from "./types";
 import { type Diary, openGroup, readWorkers, samplesOf, type Worker, workersOn } from "./workers";
 
@@ -19,7 +20,16 @@ import { type Diary, openGroup, readWorkers, samplesOf, type Worker, workersOn }
  */
 const STREET_SIZE = 24;
 
-type Draft = { method: string; args: Record<string, unknown>; joined?: Worker[]; isNewGroup?: boolean };
+type Draft = {
+  method: string;
+  args: Record<string, unknown>;
+  /** Set when it is for the contract that takes dollars from other chains. */
+  abroad?: { worker: string; account: Abroad };
+  joined?: Worker[];
+  isNewGroup?: boolean;
+};
+
+const contractOf = ({ abroad }: Draft) => (abroad ? deployment.abroad : deployment.seabe);
 
 /** JSON has no bigints, and the contract has nothing but. */
 const pack = (draft: Draft): string =>
@@ -48,6 +58,11 @@ async function plan(action: Action): Promise<Draft> {
   switch (action.kind) {
     case "limits":
       return setLimits([person(action.address, action)]);
+    case "abroad": {
+      const [known] = await readWorkers([action.address]);
+      if (!known) throw new BadRequest("Nobody works here under that address.", 404);
+      return { ...(await setLimits([person(action.address, action)])), abroad: { worker: action.address, account: action.abroad } };
+    }
     case "sell": {
       const { address, ticker, shares } = action;
       await quoteNow(ticker);
@@ -104,13 +119,17 @@ async function planSamples(owner: string, people: (Person & { address: string })
 
 export async function prepare(action: Action): Promise<ToSign> {
   const draft = await plan(action);
-  return { draft: pack(draft), ...(await toSign(deployment.seabe, draft.method, draft.args)) };
+  return { draft: pack(draft), ...(await toSign(contractOf(draft), draft.method, draft.args)) };
 }
 
 export async function carryOut(sealed: string, entries: string[]): Promise<string> {
   const draft = unpack(sealed);
   if (!draft) throw new Error("This draft isn't one of ours");
-  const { hash } = await submit(deployment.seabe, draft.method, draft.args, entries);
+  const { hash } = await submit(contractOf(draft), draft.method, draft.args, entries);
+  if (draft.abroad) {
+    const [worker] = await readWorkers([draft.abroad.worker]);
+    await save([{ kind: "worker", about: worker.address, value: { ...worker, abroad: draft.abroad.account } }]);
+  }
   if (draft.joined) await remember(draft.joined, draft.isNewGroup);
   return hash;
 }

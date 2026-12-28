@@ -50,7 +50,7 @@ small { font-weight: 400; font-size: 14px; color: var(--quiet); }
 /* Black letters would vanish over the night, so there the bar stays up. */
 body:has(.night) .nav { position: absolute; }
 .menu { min-height: 46px; padding: 5px 20px 5px 5px; font-size: 14px; gap: 12px; }
-.menu span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--white); color: var(--ink); font-size: 18px; font-weight: 400; transition: rotate 0.25s; }
+.menu span { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--white); color: var(--ink); font-size: 18px; font-weight: 400; transition: rotate 0.25s; }
 .menu[aria-expanded="true"] span { rotate: 45deg; }
 .pill { display: flex; align-items: center; gap: 22px; min-height: 46px; padding: 0 24px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); }
 .pill, .pill a, .sheet a { text-decoration: none; }
@@ -359,7 +359,9 @@ footer { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify
   .corner { gap: 4px; }
   .corner button { padding: 8px 10px; font-size: 13px; }
   .nav { gap: 6px; }
-  body:has(.corner) .nav img { width: 64px; }
+  .nav img { width: 64px; }
+  .how-link { padding-left: 14px; }
+  .how-link span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

@@ -1,6 +1,12 @@
 {
-  "routes": {},
-  "since": {},
+  "routes": {
+    "arc": "0x8f51808fdfe74bc43e8a93b1db6c8b3028e987d1",
+    "sepolia": "0x8f51808fdfe74bc43e8a93b1db6c8b3028e987d1"
+  },
+  "since": {
+    "arc": 79620624,
+    "sepolia": 12426691
+  },
   "abi": [
     {
       "inputs": [

@@ -76,10 +76,15 @@ export const workersOn = async (street: string) =>
 /** People who open an account of their own share a group, up to this many. */
 const GROUP_SIZE = 16;
 
-/** The group with room for one more, or a new one. */
+/** People who join at the same moment can each start a group, so more than the newest one is looked at. */
+const OPEN_GROUPS = 6;
+
+/** A group with room for one more, or a new one. */
 export async function openGroup(): Promise<{ street: string; isNew: boolean }> {
-  const street = (await recallList<string>("streets", "groups")).at(-1);
-  if (street && (await workersOn(street)).length < GROUP_SIZE) return { street, isNew: false };
+  const newest = (await recallList<string>("streets", "groups")).slice(-OPEN_GROUPS);
+  const sizes = await Promise.all(newest.map(async (street) => (await workersOn(street)).length));
+  const withRoom = newest.filter((_, i) => sizes[i] < GROUP_SIZE);
+  if (withRoom.length > 0) return { street: withRoom[Math.floor(Math.random() * withRoom.length)], isNew: false };
   return { street: randomBytes(16).toString("hex"), isNew: true };
 }
 

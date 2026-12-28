@@ -116,6 +116,6 @@ export function personAt(n: number): TestPerson {
     ...{ where, goals: pick(GOALS, n * 3), reach: "world", rules },
     ...{ clockOut: `${17 + (n % 6)}:00`, zone: "UTC" },
     from: isFirstGroup ? (n % 2 ? "sepolia" : "arc") : n % 3 ? "sepolia" : "arc",
-    dollars: n === LIMITED ? 1 : isFirstGroup ? LIMITED_GROUP.least : 0.04,
+    dollars: n === LIMITED ? 1 : isFirstGroup ? LIMITED_GROUP.least : n < 500 ? 0.04 : 0.3,
   };
 }

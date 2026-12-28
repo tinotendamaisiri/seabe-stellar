@@ -371,11 +371,12 @@ footer { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify
 .proofs-page > * { min-width: 0; }
 .proofs-page a { margin-right: 16px; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 16px; margin: 0; }
-.totals div { padding: 22px; border-radius: 28px; background: var(--yellow); }
-.totals dd { margin: 0; font: 500 clamp(28px, 4vw, 48px)/1.1 var(--display); overflow-wrap: anywhere; }
-.proofs-page ul { margin: 14px 0 0; padding: 0; list-style: none; }
+.totals div { padding: 22px; border-radius: 28px; background: var(--ink); color: var(--white); }
+.totals dd { margin: 0; color: var(--yellow); font: 500 clamp(28px, 4vw, 48px)/1.1 var(--display); overflow-wrap: anywhere; }
+.proofs-page ul { margin: 14px 0 0; padding: 8px clamp(16px, 3vw, 32px); background: rgb(255 255 255 / 0.9); border-radius: 28px; list-style: none; }
 .proofs-page li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) auto; gap: 4px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
 .proofs-page li.held { grid-template-columns: minmax(0, 1fr) auto; }
+.proofs-page li:first-child { border-top: 0; }
 .proofs-page li p { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .proofs-page li, .proofs-page li.held { grid-template-columns: minmax(0, 1fr); }

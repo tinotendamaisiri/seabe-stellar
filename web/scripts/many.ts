@@ -8,13 +8,15 @@
  *   npx tsx scripts/many.ts fund 0 500     sends them test dollars
  *   npx tsx scripts/many.ts day 0 500      ends the day for their groups
  *
+ * Accounts from 500 on are for trying it out with a few people first.
+ *
  * Each step looks at what is done already, so it can be stopped and started
  * again without paying anyone twice.
  */
 import type { Keypair } from "@stellar/stellar-sdk";
 import { erc20Abi } from "viem";
 import { approve } from "../src/lib/approve";
-import { type ChainId, CHAINS } from "../src/lib/chains";
+import { CHAINS } from "../src/lib/chains";
 import { known, reader, relayer, sender } from "../src/lib/evm";
 import { limitsOf } from "../src/lib/rules";
 import { readSteps } from "../src/lib/steps";
@@ -25,6 +27,7 @@ import { keyOf, LIMITED, LIMITED_GROUP, personAt } from "./people";
 process.loadEnvFile(".env.local");
 
 const { readWorkers } = await import("../src/lib/workers");
+const { open } = await import("../src/lib/route");
 const site = process.env.SEABE_URL ?? "http://localhost:3000";
 const [step, first = "0", last = "500"] = process.argv.slice(2);
 const numbers = Array.from({ length: Number(last) - Number(first) }, (_, i) => Number(first) + i);
@@ -83,9 +86,9 @@ const saved = async () => {
 if (step === "join") {
   const there = await saved();
   const missing = accounts.filter(({ key }) => !there.has(key.publicKey()));
-  // Four in one go, one go after the other, so that groups fill up in order.
+  // Four in one go, and a few goes at the same time.
   const batches = Array.from({ length: Math.ceil(missing.length / 4) }, (_, i) => missing.slice(i * 4, i * 4 + 4));
-  await each(batches, 1, (batch) =>
+  await each(batches, 5, (batch) =>
     act(
       {
         kind: "join",
@@ -95,7 +98,10 @@ if (step === "join") {
     ),
   );
   const joined = await saved();
-  const without = accounts.filter(({ key }) => joined.has(key.publicKey()) && !joined.get(key.publicKey())!.abroad);
+  const without = accounts.filter(({ key }) => {
+    const worker = joined.get(key.publicKey());
+    return worker && open.some((id) => !worker.abroad?.signed[id]);
+  });
   await each(without, 8, async ({ key, person }) => {
     const address = key.publicKey();
     const at = ethereumKey(key).address;
@@ -107,7 +113,7 @@ if (step === "join") {
 
 if (step === "fund") {
   const from = relayer();
-  for (const id of Object.keys(CHAINS) as ChainId[]) {
+  for (const id of open) {
     const chain = reader(id);
     const token = { address: CHAINS[id].usdc, abi: erc20Abi } as const;
     const mine = accounts.filter(({ person }) => person.from === id);

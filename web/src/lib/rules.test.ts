@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bannedIn, check, limitsOf, namedIn, orders, portionOf, sumUp } from "./rules";
+import { orders } from "./orders";
+import { bannedIn, check, limitsOf, namedIn, portionOf, sumUp } from "./rules";
 import type { Rules } from "./types";
 
 const rules = (changes: Partial<Rules> = {}): Rules => ({

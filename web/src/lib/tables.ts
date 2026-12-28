@@ -36,6 +36,9 @@ function stretch(table: Guest[]): number | null {
   return widest;
 }
 
+/** Whether these two may meet, as far as both of them allow. */
+export const canMeet = (a: Guest, b: Guest): boolean => stretch([a, b]) !== null;
+
 /**
  * Decides whose agents sit together. Neighbours find each other first, and
  * people far apart share a table only if everyone at it agreed to that. A table

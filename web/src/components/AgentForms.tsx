@@ -22,11 +22,6 @@ export function WishesForm({ address, view, reach, busy, run, load }: Props & { 
   return (
     <form onSubmit={change}>
       <GoalsField value={view.goals} />
-      {view.mandate && (
-        <p>
-          Your words stay with your agent. This is all it took to the last table: <q>{view.mandate}</q>
-        </p>
-      )}
       <label>
         The AI your agent thinks with
         <select name="model" defaultValue={view.model}>

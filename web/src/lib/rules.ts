@@ -24,7 +24,7 @@ export const portionOf = (tips: number, rules?: Rules): number =>
 const list = (names: string) => names.split(",").map((name) => name.trim()).filter(Boolean);
 export const namedIn = ({ buy, companies }: Rules): string[] => (buy === "named" ? list(companies) : []);
 export const bannedIn = ({ neverCompanies }: Rules): string[] => list(neverCompanies);
-const neverOf = (rules: Rules) => [...rules.never.map((kind) => kind.toLowerCase()), ...bannedIn(rules)];
+export const neverOf = (rules: Rules) => [...rules.never.map((kind) => kind.toLowerCase()), ...bannedIn(rules)];
 
 /** The rules in one line, for the person who made them. */
 export function sumUp(rules: Rules): string {
@@ -33,23 +33,6 @@ export function sumUp(rules: Rules): string {
   const what = buy === "named" ? namedIn(rules).join(", ") : BUY[buy].toLowerCase();
   const never = neverOf(rules);
   return [share, `up to ${showUsd(dailyMax)} a day`, what, ...(never.length > 0 ? [`never ${never.join(", ")}`] : [])].join(" · ");
-}
-
-/** The rules on what to buy, as their agent has to follow them. */
-export function orders(rules: Rules): string {
-  const wanted = {
-    named:
-      `They named the companies they want: ${namedIn(rules).join(", ")}. Look these up first, open with the one ` +
-      "that fits best, and win the others over to it. Don't bring a fund. Back something else only if the " +
-      "table can't be won over.",
-    known: "They want well-known companies. Bring a company that people know from daily life, not a fund.",
-    funds: "They want steady funds. Bring a fund, not a single company.",
-    agent: "They leave the choice of company or fund to you.",
-  }[rules.buy];
-  const never = neverOf(rules);
-  return never.length > 0
-    ? `${wanted}\nThey never want to own: ${never.join(", ")}. That includes funds made mostly of these. Never back one.`
-    : wanted;
 }
 
 export type Check = { text: string; isKept: boolean };

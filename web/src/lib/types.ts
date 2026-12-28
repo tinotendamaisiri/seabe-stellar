@@ -68,8 +68,6 @@ export type PrivateView = {
   keep: number;
   balance: number;
   messages: Message[];
-  /** What the agent took of their wishes to the last table. Empty before the first meeting. */
-  mandate: string;
   /** The AI their agent thinks with, and the ones they can pick. */
   model: string;
   models: Model[];

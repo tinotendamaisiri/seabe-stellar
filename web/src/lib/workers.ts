@@ -9,7 +9,7 @@ import { server } from "./network";
 import { models } from "./models";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
-import { seat } from "./tables";
+import { canMeet, seat } from "./tables";
 import { tipHistory, type Tips, tipsSince } from "./tips";
 import type {
   AccountView,
@@ -173,7 +173,8 @@ export async function readAccount(me: Worker): Promise<AccountView> {
     around,
     history,
     company: table.filter((w) => w !== me).map(({ name, work, place }) => ({ name, work, place })),
-    samples: rested.map(({ address }) => ({ address, tips: tips.get(address)!.dollars })),
+    // Samples from before someone changed whom their agent may meet can be too far away now.
+    samples: rested.filter((sample) => canMeet(me, sample)).map(({ address }) => ({ address, tips: tips.get(address)!.dollars })),
     meetings: meetings
       .filter((m) => m !== null)
       .filter((m) => (JSON.parse(m.minutes) as Minutes).seats.some((s) => s.who === me.address))
@@ -219,7 +220,6 @@ export async function readPrivate(worker: Worker): Promise<PrivateView> {
     keep: fromUsd(limits.keep),
     balance: fromUsd(balance),
     messages: [...diaries.get(address)!.messages].reverse(),
-    mandate: diaries.get(address)!.mandate ?? "",
     model: choices.find(({ id }) => id === model)?.id ?? choices[0].id,
     models: choices,
   };

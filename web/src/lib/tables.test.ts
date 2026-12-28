@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { distance, seat, TABLE_SIZE } from "./tables";
+import { canMeet, distance, seat, TABLE_SIZE } from "./tables";
 import type { Place, Reach } from "./types";
 
 const at = (spot: string, block: string, city: string, country: string): Place => ({
@@ -59,3 +59,10 @@ test("a table never gets too big", () => {
 });
 
 test("an empty street has no tables", () => assert.deepEqual(seat([]), []));
+
+test("two people meet only as far as both of them allow", () => {
+  const at = (city: string, reach: Reach) => ({ place: { spot: "", block: "", city, country: "United States" }, reach });
+  assert.equal(canMeet(at("Boston", "world"), at("New York", "world")), true);
+  assert.equal(canMeet(at("Boston", "city"), at("New York", "world")), false);
+  assert.equal(canMeet(at("Boston", "city"), at("Boston", "world")), true);
+});

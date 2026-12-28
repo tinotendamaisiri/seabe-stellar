@@ -22,6 +22,15 @@ const proofsOf = (meetings: MeetingView[], address: string, { share: { id }, isA
 const eveningsOf = (meetings: MeetingView[], { share: { id }, isAbroad }: Holding) =>
   meetings.filter(({ bought }) => bought?.share.id === id && Boolean(bought.abroadUrl) === Boolean(isAbroad));
 
+/** Where the page keeps the talk of an evening. */
+export const talkId = (meeting: string) => `talk-${meeting}`;
+
+function openTalk(meeting: string) {
+  const talk = document.getElementById(talkId(meeting));
+  if (talk instanceof HTMLDetailsElement) talk.open = true;
+  talk?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 /** The shares someone owns through their tips, each with its proof. */
 export function Investments({ me, meetings, onChange }: Props) {
   const { address, holdings } = me;
@@ -41,6 +50,7 @@ export function Investments({ me, meetings, onChange }: Props) {
         {holdings.map((holding) => {
           const { share, shares, paid, worth, isAbroad } = holding;
           const proofs = proofsOf(meetings, address, holding);
+          const [latest] = eveningsOf(meetings, holding);
           return (
             <li key={share.id + (isAbroad ? "-abroad" : "")}>
               <h4>{share.name}</h4>
@@ -56,6 +66,11 @@ export function Investments({ me, meetings, onChange }: Props) {
               <small className="fees">
                 {inWords(feesFor(address, eveningsOf(meetings, holding)))}
               </small>
+              {latest && (
+                <button type="button" className="link" onClick={() => openTalk(latest.id)}>
+                  What the agents said
+                </button>
+              )}
               {proofs.length > 0 && (
                 <p className="proofs">
                   {proofs.map(({ url, at }) => (

@@ -15,10 +15,20 @@ import { check, namedIn } from "./rules";
 import { agentKey, fingerprint, lock, unlock } from "./secrets";
 import { latestPrice, sharesNamed, tradedToday } from "./shelf";
 import { quoteNow } from "./sign";
-import { LIVELY, seat } from "./tables";
+import { COMPANY, LIVELY, seat } from "./tables";
 import { allowed, atLeast, headsOf, type Pool, winner } from "./tally";
-import type { Bought, Decision, Line, Minutes, Quote, Seat, Share, Step, Trip } from "./types";
-import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, samplesOf, workersOn } from "./workers";
+import type { Bought, Decision, Line, Minutes, Place, Quote, Reach, Seat, Share, Step, Trip } from "./types";
+import {
+  fromElsewhere,
+  leftToday,
+  minimumOrder,
+  newTips,
+  readDiaries,
+  readHoldings,
+  samplesOf,
+  type Worker,
+  workersOn,
+} from "./workers";
 
 /** Times that everyone can answer after the opening, unless all agree sooner. */
 const ROUNDS = 2;
@@ -50,12 +60,42 @@ const attempt = <T>(answer: Promise<T>): Promise<T | null> =>
     return null;
   });
 
+type Invited = { place: Place; reach: Reach; brief: Brief };
+
+/** Everyone of these who has something to bring, with what their agent has to know. */
+async function invite(workers: Worker[], leaving?: { address: string; job: string }): Promise<Invited[]> {
+  await Promise.all(workers.map(finishTrips));
+  const diaries = await readDiaries(workers);
+  const tips = await newTips(diaries);
+  const purses = new Map(await Promise.all(workers.map(async (w) => [w.address, await readAbroad(w)] as const)));
+  const abroadOf = (address: string) => freshAbroad(purses.get(address)!, diaries.get(address)!);
+  return Promise.all(
+    workers
+      .filter(({ address }) => tips.get(address)!.dollars + abroadOf(address) > 0)
+      .map(async (known) => {
+        const { address, place, reach } = known;
+        // Someone with two jobs comes as what they were working as today.
+        const worker = address === leaving?.address ? { ...known, work: leaving.job || known.work } : known;
+        const [left, holdings] = await Promise.all([leftToday(address), readHoldings(address)]);
+        const [here, abroad] = [tips.get(address)!, abroadOf(address)];
+        const earned = { dollars: cents(here.dollars + abroad), count: here.count + (abroad > 0 ? 1 : 0) };
+        const diary = diaries.get(address)!;
+        const isReady = known.kind !== "own" || known.rules !== undefined;
+        const canSpend = isReady ? spendable(known, diary, { home: here.dollars, left, abroad }) : 0;
+        const home = Math.min(here.dollars, left);
+        const purse = purses.get(address)!;
+        const brief: Brief = { worker, diary, tips: earned, canSpend, home, purse, holdings, mandate: "", ran: new Set() };
+        return { place, reach, brief };
+      }),
+  );
+}
+
 /**
  * Ends the day on one street. Agents whose people were tipped are seated with
  * the others their people allow, and every table holds its own meeting.
  *
  * With `leaving`, only that worker clocks out of a job, and whoever sits with them. If too few
- * real people can, their sample workers do too.
+ * people of their group can, others whose tips are waiting come, and then their sample workers.
  */
 export async function* endDay(
   street: string,
@@ -74,41 +114,22 @@ export async function* endDay(
       return [];
     }),
   ]);
-  await Promise.all(workers.map(finishTrips));
-  const diaries = await readDiaries(workers);
-  const tips = await newTips(diaries);
-  const purses = new Map(await Promise.all(workers.map(async (w) => [w.address, await readAbroad(w)] as const)));
-  const abroadOf = (address: string) => freshAbroad(purses.get(address)!, diaries.get(address)!);
-  const guests = await Promise.all(
-    workers
-      .filter(({ address }) => tips.get(address)!.dollars + abroadOf(address) > 0)
-      .map(async (known) => {
-        const { address, place, reach } = known;
-        // Someone with two jobs comes as what they were working as today.
-        const worker = address === me ? { ...known, work: leaving?.job || known.work } : known;
-        const [left, holdings] = await Promise.all([leftToday(address), readHoldings(address)]);
-        const [here, abroad] = [tips.get(address)!, abroadOf(address)];
-        const earned = { dollars: cents(here.dollars + abroad), count: here.count + (abroad > 0 ? 1 : 0) };
-        const diary = diaries.get(address)!;
-        const isReady = known.kind !== "own" || known.rules !== undefined;
-        const canSpend = isReady ? spendable(known, diary, { home: here.dollars, left, abroad }) : 0;
-        const home = Math.min(here.dollars, left);
-        const purse = purses.get(address)!;
-        const brief: Brief = { worker, diary, tips: earned, canSpend, home, purse, holdings, mandate: "", ran: new Set() };
-        return { place, reach, brief };
-      }),
-  );
-
+  const guests = await invite(workers, leaving);
   const funded = guests.filter(({ brief }) => brief.canSpend > 0);
-  const isReal = ({ brief }: (typeof guests)[number]) => brief.worker.kind !== "sample";
-  const isMe = ({ brief }: (typeof guests)[number]) => brief.worker.address === me;
+  const isReal = ({ brief }: Invited) => brief.worker.kind !== "sample";
+  const isMe = ({ brief }: Invited) => brief.worker.address === me;
   let tables = seat(funded.filter(isReal));
   if (me) {
     tables = tables.filter((table) => table.some(isMe));
+    const fill = (more: Invited[]) => {
+      tables = seat([...tables[0], ...more.filter(({ brief }) => brief.canSpend > 0)]).filter((table) => table.some(isMe));
+    };
+    // People from other groups come first, and sample workers only where those are missing too.
     if (tables[0] && tables[0].length <= LIVELY) {
-      const company = funded.filter((guest) => !isReal(guest));
-      tables = seat([...tables[0], ...company]).filter((table) => table.some(isMe));
+      const { worker } = tables[0].find(isMe)!.brief;
+      fill(await invite(await fromElsewhere(worker, COMPANY + 1 - tables[0].length)));
     }
+    if (tables[0] && tables[0].length <= LIVELY) fill(funded.filter((guest) => !isReal(guest)));
   }
   const absent = [
     ...guests.filter((guest) => guest.brief.canSpend === 0 && (!me || isMe(guest))).map((g) => ({ ...g, why: g.brief.worker.kind === "own" && !g.brief.worker.rules ? ("rules" as const) : ("limits" as const) })),
@@ -497,6 +518,9 @@ async function* tellEveryone(
       return { brief, result, write };
     }),
   );
+  // Whoever came from another group finds the evening in their own account too.
+  const own = table.briefs.filter(({ worker }) => worker.kind !== "sample");
+  const streets = new Set([street, ...own.map(({ worker }) => worker.street)]);
   // The money has moved by now, so the bare facts are saved before anyone waits for an AI again.
   await save(
     [
@@ -504,7 +528,7 @@ async function* tellEveryone(
       { kind: "meeting", about: id, value: { id, minutes, bought, ...(trips.length > 0 && { trips }) } },
     ],
     [
-      { kind: "meetings", about: street, value: id },
+      ...[...streets].map((about) => ({ kind: "meetings" as const, about, value: id })),
       ...(trips.length > 0 ? [{ kind: "trips" as const, about: "all", value: id }] : []),
     ],
   );

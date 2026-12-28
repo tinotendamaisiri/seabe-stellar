@@ -11,7 +11,7 @@ import type { AccountView, Person } from "@/lib/types";
 import { Around } from "./Around";
 import { Balance } from "./Balance";
 import { Countdown } from "./Countdown";
-import { Investments } from "./Investments";
+import { Investments, talkId } from "./Investments";
 import { blank, fromMinutes, Meeting } from "./Meeting";
 import { MoneySide } from "./MoneySide";
 import { Popular } from "./Popular";
@@ -35,7 +35,10 @@ export function Account({ address, site }: { address: string; site: string | nul
   const { busy, error, run } = useTask();
   const { progress, play, clear } = useEvening();
 
-  const look = useCallback(() => call<AccountView>(`accounts/${address}`, "GET", undefined, address), [address]);
+  const look = useCallback(
+    (leaving = "") => call<AccountView>(`accounts/${address}${leaving}`, "GET", undefined, address),
+    [address],
+  );
   const refresh = useCallback(async () => {
     try {
       const next = await look();
@@ -65,7 +68,7 @@ export function Account({ address, site }: { address: string; site: string | nul
       return run("Clocking out…", async () => {
         clear();
         // Someone may have been tipped, or joined, since this page was loaded.
-        const now = await look();
+        const now = await look("?leaving");
         setView(now);
         if (now.me.tips > 0 && now.company.length < LIVELY) await bringSamples(now, job);
         const send = (method: string, body: object) =>
@@ -176,13 +179,13 @@ export function Account({ address, site }: { address: string; site: string | nul
           <Investments me={me} meetings={meetings} onChange={refresh} />
           {meetings.length > 0 && (
             <section className="evenings">
-              <h2>Past evenings</h2>
+              <h2>What the agents said</h2>
               {meetings.map((meeting) => (
-                <details key={meeting.id}>
+                <details key={meeting.id} id={talkId(meeting.id)}>
                   <summary>{fromMinutes(meeting).title}</summary>
                   {letters.filter((letter) => letter.meeting === meeting.id).map(({ at, text }) => <p key={at}>{text}</p>)}
                   <div className="night talked">
-                    <Meeting progress={fromMinutes(meeting)} record={meeting} />
+                    <Meeting progress={fromMinutes(meeting)} record={meeting} me={address} />
                   </div>
                 </details>
               ))}

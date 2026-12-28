@@ -25,6 +25,10 @@ export function nextShift<T extends Pick<Shift, "clockOut">>(shifts: T[], zone: 
     .sort((a, b) => a.seconds - b.seconds)[0];
 }
 
+/** Seconds since the last of these jobs ended. */
+export const secondsSince = (shifts: Pick<Shift, "clockOut">[], zone: string, now = new Date()): number =>
+  Math.min(...shifts.map(({ clockOut }) => DAY - secondsUntil(clockOut, zone, now)));
+
 export function isZone(zone: string): boolean {
   try {
     new Intl.DateTimeFormat("en", { timeZone: zone });

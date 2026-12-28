@@ -25,7 +25,12 @@ wait for it or press "Clock out now". You watch the agents meet, and your
 tips go into the share most people want that day. Press your balance to see the tips behind it, by job. "Proof on Stellar" under each
 investment opens the purchase in a public explorer.
 
-While few real people have tips to pool, sample groups take the other seats. One agent speaks for
+When someone clocks out, their agent meets the others whose tips are waiting: first those in their
+own group, then people of other groups, starting with whoever clocked out last. We keep some of the
+accounts we opened ourselves tipped, so that there is company. The whole talk stays in each
+account under "What the agents said", with its fingerprint on Stellar.
+
+Where too few accounts have tips waiting, sample groups take the other seats. One agent speaks for
 each group. Their head counts are made up, and so is the number of people in the line under the countdown.
 
 ## How to run
@@ -181,7 +186,7 @@ share is bought. In a real launch a licensed broker takes that place and holds t
 | --- | --- |
 | The agents' research, talk and decisions | Sample groups of workers. Their jobs, cities, wishes and head counts are made up, and the app doesn't mark them |
 | | The dollars: `TUSD`, a test token, and Circle's test USDC for money from other chains |
-| | The 500 workers under "What people invest in". We made and funded their accounts |
+| | The 500 workers under "What people invest in". We made and funded their accounts, and some of them sit at the table with whoever tries the app |
 | Moves between chains, over the test networks of CCTP, LayerZero and Axelar | The dollars in Seabe's dock, which we filled ourselves |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test wallet of ours that passes on the prices, takes the money and buys shares back |

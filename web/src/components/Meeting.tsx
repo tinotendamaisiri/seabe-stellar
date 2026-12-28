@@ -111,7 +111,9 @@ export function fromMinutes({ id, minutes, bought, trips = [] }: MeetingView): P
   };
 }
 
-export function Meeting({ progress, record }: { progress: Progress; record?: MeetingView }) {
+type Props = { progress: Progress; record?: MeetingView; me?: string };
+
+export function Meeting({ progress, record, me }: Props) {
   const { seats, lines, speaking, isDeciding, decisions, trips, bought, ending, minimum } = progress;
   if (seats.length === 0) return <p className="ending">{ending}</p>;
   const lead = leading(seats, lines);
@@ -129,11 +131,7 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
         fill={bought ? 1 : minimum > 0 ? total / minimum : 0}
       />
       <div>
-        <ol className="talk" aria-live="polite">
-          {lines.map((line, i) => (
-            <Said key={i} line={line} />
-          ))}
-        </ol>
+        <Talk lines={lines} seats={seats} me={me} />
         {speaking.size > 0 && (
           <p className="working" role="status">
             {speaking.size > 1
@@ -188,11 +186,24 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
   );
 }
 
-function Said({ line }: { line: Line }) {
+/** Everything the agents said to each other, in the order they said it. */
+export const Talk = ({ lines, seats, me }: { lines: Line[]; seats: Seat[]; me?: string }) => (
+  <ol className="talk" aria-live="polite">
+    {lines.map((line, i) => (
+      <Said key={i} line={line} seat={seats.find(({ who }) => who === line.who)} isMine={line.who === me} />
+    ))}
+  </ol>
+);
+
+function Said({ line, seat, isMine }: { line: Line; seat?: Seat; isMine: boolean }) {
   const { name, text, backs, upTo, sources } = line;
+  const from = seat && [seat.work, seat.place.city, seat.place.country].filter(Boolean).join(", ");
   return (
     <li>
-      <h4>{name}’s agent</h4>
+      <h4>
+        {isMine ? "Your agent" : `${name}’s agent`}
+        {!isMine && from && <small>{from}</small>}
+      </h4>
       <p>{text}</p>
       <p className="stand">
         {backs ? `Backs ${backs.name}, up to ${showUsd(upTo)}` : "Backs nothing yet"}

@@ -7,7 +7,7 @@ import { feesFor, inWords } from "@/lib/fees";
 import { showShares, showUsd } from "@/lib/money";
 import { headsOf, leading } from "@/lib/tally";
 import type { Line, Seat, Verdict } from "@/lib/types";
-import type { Progress } from "./Meeting";
+import { type Progress, Talk } from "./Meeting";
 import { type Card, Strings } from "./Strings";
 import { Trips } from "./Trips";
 
@@ -79,6 +79,13 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
       )}
       {(verdict || isOver) && mine?.ai && <p className="ai">Your agent ran on {mine.ai}.</p>}
       {error && <p className="error" role="alert">{error}</p>}
+
+      {isOver && lines.length > 0 && (
+        <details className="transcript">
+          <summary>Read what the agents said</summary>
+          <Talk lines={lines} seats={seats} me={me} />
+        </details>
+      )}
 
       {stands.size > 0 && (
         <ul className="wants">

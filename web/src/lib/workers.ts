@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import deployment from "../deployment.json";
-import { secondsUntil } from "./clock";
+import { secondsSince, secondsUntil } from "./clock";
 import { type Config, type Limits, read } from "./chain";
 import { recall, recallList } from "./locker";
 import { noteKey } from "./secrets";
@@ -11,7 +11,7 @@ import { models } from "./models";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
 import { type Abroad, isSigned } from "./terms";
-import { canMeet, seat } from "./tables";
+import { canMeet, COMPANY, LIVELY, seat } from "./tables";
 import { tipHistory, type Tips, tipsSince } from "./tips";
 import type {
   AccountView,
@@ -146,11 +146,29 @@ const show = (
 /** As many groups as are worth counting on the way to the clock-out. */
 const GROUPS_AROUND = 5;
 
+/** Who has an account in the newest groups. */
+async function peopleAround(): Promise<Worker[]> {
+  const groups = (await recallList<string>("streets", "groups")).slice(-GROUPS_AROUND);
+  return (await Promise.all(groups.map(workersOn))).flat();
+}
+
+/** People of other groups whose tips are still waiting and who may meet this one. Who clocked out last comes first. */
+export async function fromElsewhere(me: Worker, count: number): Promise<Worker[]> {
+  const others = (await peopleAround()).filter((w) => w.street !== me.street && w.rules && canMeet(me, w));
+  const tips = await newTips(await readDiaries(others));
+  const since = ({ shifts = [], zone }: Worker) => (zone ? secondsSince(shifts, zone) : Infinity);
+  const waiting = others.filter(({ address }) => tips.get(address)!.dollars > 0).sort((a, b) => since(a) - since(b));
+  const found: Worker[] = [];
+  for (const worker of waiting) {
+    if (found.length === count) break;
+    if ((await leftToday(worker.address)) > 0) found.push(worker);
+  }
+  return found;
+}
+
 /** Everyone else with an account, by when they clock out. No names. */
 async function readAround(me: Worker): Promise<AccountView["around"]> {
-  const groups = (await recallList<string>("streets", "groups")).slice(-GROUPS_AROUND);
-  const others = (await Promise.all(groups.map(workersOn))).flat();
-  return others
+  return (await peopleAround())
     .filter((w) => w.address !== me.address)
     .flatMap(({ shifts = [], zone, place: { city, country } }) =>
       zone
@@ -165,8 +183,11 @@ async function tipped(workers: Worker[], tips: Map<string, Tips>): Promise<Worke
   return workers.filter(({ address }, i) => tips.get(address)!.dollars > 0 || abroad[i].length > 0);
 }
 
-/** What someone with an account of their own sees: themselves, and who their agent can meet. */
-export async function readAccount(me: Worker): Promise<AccountView> {
+/**
+ * What someone with an account of their own sees: themselves, and who their agent can meet.
+ * People of other groups are only looked for when someone is `leaving`.
+ */
+export async function readAccount(me: Worker, leaving = false): Promise<AccountView> {
   const { sequence: ledger } = await server.getLatestLedger();
   const [group, samples] = await Promise.all([workersOn(me.street), workersOn(samplesOf(me.address))]);
   const diaries = await readDiaries([...group, ...samples]);
@@ -191,7 +212,9 @@ export async function readAccount(me: Worker): Promise<AccountView> {
   // Someone may have sent tips on to another wallet since they got them.
   tips.set(me.address, { ...mine, dollars: cents(Math.min(mine.dollars, fromUsd(balance)) + fresh) });
   const [guests, rested] = await Promise.all([canSpend(others), canSpend(samples)]);
-  const table = seat([me, ...guests]).find((t) => t.includes(me))!;
+  const near = seat([me, ...guests]).find((t) => t.includes(me))!;
+  const away = leaving && near.length <= LIVELY ? await fromElsewhere(me, COMPANY + 1 - near.length) : [];
+  const table = seat([...near, ...away]).find((t) => t.includes(me))!;
   return {
     ledger,
     me: show(me, tips, holdings),

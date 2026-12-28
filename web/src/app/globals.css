@@ -137,8 +137,8 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .start .chip { font-weight: 400; font-size: 14px; min-height: 40px; padding: 8px 18px; text-align: left; }
 .start > div { padding-inline: clamp(8px, 4vw, 52px); display: grid; gap: 10px; }
 .start form > .center { justify-self: center; justify-content: center; text-align: center; }
-.login .link, .clock .link { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.login .link:hover:enabled, .clock .link:hover:enabled { background: none; }
+.login .link, .clock .link, .owned li .link { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.login .link:hover:enabled, .clock .link:hover:enabled, .owned li .link:hover:enabled { background: none; }
 .start .login { justify-items: center; text-align: center; }
 .start .rules { display: grid; gap: 20px; width: 100%; padding: 26px 0; border-block: 1px solid var(--line); }
 .rules > form { width: 100%; }
@@ -191,6 +191,10 @@ legend { font-weight: 500; font-size: 15px; padding: 0 0 8px; }
 .talk li { display: grid; gap: 7px; }
 .talk h4, .decisions strong { color: var(--white); }
 .talk h4 { color: var(--yellow); }
+.talk h4 small { display: block; font-weight: 400; color: var(--white); opacity: 0.7; }
+.transcript { width: min(100%, 980px); text-align: left; }
+.transcript summary { text-align: center; font-size: 18px; color: var(--yellow); }
+.transcript .talk { padding: 16px 0 32px; }
 .stand { font-size: 14px; font-weight: 500; display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .stand a { font-weight: 400; opacity: 0.8; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decisions { display: grid; gap: 12px; border-top: 1px solid #3a3a3a; padding-top: 28px; }
@@ -259,6 +263,7 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 .popular ul { margin: 0; padding: 0; list-style: none; }
 .popular li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 9px 0; }
 .popular li p { font: 500 18px var(--display); }
+.owned li .link { justify-self: start; grid-column: 1 / -1; font-size: 14px; }
 .owned li .proofs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; font: inherit; font-size: 14px; text-align: left; }
 .clock button, .money header button { min-height: 40px; padding: 8px 16px; font-size: 14px; }
 .evenings details { border-top: 1px solid var(--line); }

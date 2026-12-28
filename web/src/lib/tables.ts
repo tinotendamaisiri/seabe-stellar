@@ -5,6 +5,9 @@ export const TABLE_SIZE = 8;
 /** With fewer others than this, sample workers take seats too, so that there is a real talk. */
 export const LIVELY = 3;
 
+/** As many others as come from other groups, when someone's own group has too few. */
+export const COMPANY = 4;
+
 type Guest = { place: Place; reach: Reach };
 
 const plain = (text: string) =>

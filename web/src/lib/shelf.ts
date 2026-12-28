@@ -86,6 +86,12 @@ export async function shareNamed(text: string): Promise<Share | null> {
   return found ? share(found) : null;
 }
 
+/** The shares behind these names, without the names that the broker doesn't know. */
+export async function sharesNamed(names: string[]): Promise<Share[]> {
+  const found = await Promise.all(names.map((name) => shareNamed(name).catch(() => null)));
+  return found.filter((share) => share !== null);
+}
+
 /** What xStocks asks for a share right now, or null while its market is closed. */
 async function quoteOf({ symbol }: Listed): Promise<number | null> {
   const url = `${XSTOCKS}/${encodeURIComponent(symbol)}/price-data`;

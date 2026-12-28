@@ -55,6 +55,7 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
     case "absent": {
       const WHY = {
         limits: "’s limits leave nothing to spend tonight, so their agent stays home.",
+        rules: " hasn’t set the rules for their agent yet, so it stays home.",
         alone: " has nobody to meet tonight. Everyone else is further away than they, or the others, allow.",
       };
       const ending = step.people.map(({ name, why }) => name + WHY[why]).join(" ");

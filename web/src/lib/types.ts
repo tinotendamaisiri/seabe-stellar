@@ -1,4 +1,5 @@
 import type { Model } from "./models";
+import type { Check } from "./rules";
 
 /** What the browser and the server tell each other. Nothing here is secret-aware code. */
 
@@ -20,6 +21,22 @@ export type Person = {
   reach: Reach;
   dailyMax: number;
   keep: number;
+};
+
+/** What a worker allows their agent to do with their tips. Only they can set or change it. */
+export type Rules = {
+  /** All new tips, half of them, or only what goes beyond the amount in `above`. */
+  invest: "all" | "half" | "above";
+  /** Dollars that always stay in the account. Counts only with "above". */
+  above: number;
+  /** Most dollars in a day. */
+  dailyMax: number;
+  buy: "named" | "known" | "funds" | "agent";
+  /** The companies they named, with commas between them. */
+  companies: string;
+  /** Kinds of business they never want to own, and companies by name. */
+  never: string[];
+  neverCompanies: string;
 };
 
 /** One of someone's jobs, and when they clock out of it, such as "17:30". */
@@ -136,7 +153,7 @@ export type MeetingView = {
 export type Step =
   | { type: "seated"; meeting: string; seats: Seat[]; minimum: number; market: Quote[] }
   /** Tipped, but not at a table tonight. */
-  | { type: "absent"; people: { name: string; why: "limits" | "alone" }[] }
+  | { type: "absent"; people: { name: string; why: "limits" | "alone" | "rules" }[] }
   | { type: "speaking"; who: string }
   /** With the price of the share it backs, if there is one. */
   | { type: "said"; line: Line; price?: number }
@@ -152,7 +169,14 @@ export type Step =
   | { type: "stopped"; reason: string };
 
 /** `people` of all those who came wanted this share most. */
-export type Verdict = { share: Share; total: number; people: number; all: number };
+export type Verdict = {
+  share: Share;
+  total: number;
+  people: number;
+  all: number;
+  /** The rules of whoever clocked out, each held against what is about to happen. */
+  checks?: Check[];
+};
 
 /** A share with the price of one, in dollars. */
 export type Quote = { id: string; name: string; price: number };
@@ -172,6 +196,8 @@ export type StreetView = {
 export type AccountView = {
   ledger: number;
   me: WorkerView;
+  /** Accounts from before there were rules have none until their owner sets them. */
+  rules?: Rules;
   /** All the money in their account, in dollars. */
   balance: number;
   /** Tips of about a week, newest first. */
@@ -196,7 +222,7 @@ export type AccountView = {
 export type Action =
   | {
       kind: "join";
-      people: (Person & { address: string; clockOut?: string; zone?: string })[];
+      people: (Person & { address: string; clockOut?: string; zone?: string; rules?: Rules })[];
       /** A street that someone made up. Without one, the person joins the real workers. */
       street?: string;
       /** Whose table these sample workers are for. */

@@ -111,12 +111,26 @@ function titleOf({ seats, speaking, lines, decisions, isDeciding, verdict, bough
 }
 
 /** Why the money goes where it goes. */
-function Reason({ verdict: { share, people, all }, dollars }: { verdict: Verdict; dollars: number }) {
+function Reason({ verdict: { share, people, all, checks }, dollars }: { verdict: Verdict; dollars: number }) {
   return (
-    <p className="reason">
-      {share.name} has the most people behind it today: {people} of {all}.{" "}
-      {dollars > 0 ? `That’s where your ${showUsd(dollars)} goes.` : "Your agent keeps your money out."}
-    </p>
+    <div className="reason">
+      <p>
+        {share.name} has the most people behind it today: {people} of {all}.{" "}
+        {dollars > 0 ? `That’s where your ${showUsd(dollars)} goes.` : "Your agent keeps your money out."}
+      </p>
+      {checks && (
+        <>
+          <h2>Your rules</h2>
+          <ul>
+            {checks.map(({ text, isKept }) => (
+              <li key={text} className={isKept ? "" : "broken"}>
+                {text}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

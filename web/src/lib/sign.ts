@@ -56,6 +56,9 @@ async function plan(action: Action): Promise<Draft> {
     case "join": {
       const { people, samplesFor } = action;
       if (samplesFor) return planSamples(samplesFor, people);
+      if (!action.street && people.some(({ rules }) => !rules)) {
+        throw new BadRequest("Set the rules for your agent first.");
+      }
       const group = action.street ? null : await openGroup();
       const street = group?.street ?? action.street!;
       const present = await workersOn(street);
@@ -67,10 +70,10 @@ async function plan(action: Action): Promise<Draft> {
         readPlaces(people.map((p) => p.where), known),
         openAccounts(people.map((p) => p.address)),
       ]);
-      const joined = people.map(({ address, name, work, where, goals, reach, clockOut, zone }, i) => ({
+      const joined = people.map(({ address, name, work, where, goals, reach, clockOut, zone, rules }, i) => ({
         ...readings[i],
         ...{ address, street, name, work, goals, reach },
-        ...(group && { kind: "own" as const }),
+        ...(group && { kind: "own" as const, rules }),
         ...(clockOut && { shifts: [{ work, where, clockOut }], zone }),
       }));
       const limits = await setLimits(people.map((p) => person(p.address, p)));

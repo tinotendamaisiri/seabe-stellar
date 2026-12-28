@@ -80,6 +80,11 @@ Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
   are in. If one is missing, or one person's limits don't allow it, nobody's money moves.
 - **There is no pot to run off with.** The dollars go from each worker to the broker in the same
   step that writes down who owns what. Seabe never holds them.
+- **People set the rules first.** Nobody opens an account without choosing how much of their tips
+  to invest, the most in a day, what to buy and what never to own. The contract holds the two about
+  money. The server holds the half of the tips, a named company's vote and a banned company, whatever
+  the AI writes. Banned kinds of business, such as tobacco, are for the agent to judge. The verdict
+  shows each rule next to what happened. See [`rules.ts`](web/src/lib/rules.ts).
 - **Agents can't do anything else.** They can't send money, sell, or raise a limit.
 - **The talk can't be rewritten.** The purchase carries the fingerprint of the meeting's minutes, and
   the page works it out again in your browser.

@@ -7,8 +7,9 @@ import { recallList, save } from "./locker";
 import { fromShares, showShares, showUsd, usd, SHARE_UNIT } from "./money";
 import { server } from "./network";
 import { dollarRates } from "./rates";
+import { check, namedIn, portionOf } from "./rules";
 import { agentKey, fingerprint } from "./secrets";
-import { latestPrice, tradedToday } from "./shelf";
+import { latestPrice, sharesNamed, tradedToday } from "./shelf";
 import { quoteNow } from "./sign";
 import { LIVELY, seat } from "./tables";
 import { allowed, headsOf, winner } from "./tally";
@@ -67,7 +68,8 @@ export async function* endDay(
         const worker = address === me ? { ...known, work: leaving?.job || known.work } : known;
         const [left, holdings] = await Promise.all([leftToday(address), readHoldings(address)]);
         const earned = tips.get(address)!;
-        const canSpend = allowed(earned.dollars, left);
+        const isReady = known.kind !== "own" || known.rules !== undefined;
+        const canSpend = isReady ? allowed(portionOf(earned.dollars, known.rules), left) : 0;
         const diary = diaries.get(address)!;
         const brief: Brief = { worker, diary, tips: earned, canSpend, holdings, mandate: "" };
         return { place, reach, brief };
@@ -86,7 +88,7 @@ export async function* endDay(
     }
   }
   const absent = [
-    ...guests.filter((guest) => guest.brief.canSpend === 0 && (!me || isMe(guest))).map((g) => ({ ...g, why: "limits" as const })),
+    ...guests.filter((guest) => guest.brief.canSpend === 0 && (!me || isMe(guest))).map((g) => ({ ...g, why: g.brief.worker.kind === "own" && !g.brief.worker.rules ? ("rules" as const) : ("limits" as const) })),
     ...tables.filter((t) => t.length === 1).flatMap((t) => t.map((g) => ({ ...g, why: "alone" as const }))),
   ];
   if (absent.length > 0) {
@@ -98,14 +100,14 @@ export async function* endDay(
     // The same people closing the same day twice hold the same meeting, and the
     // contract lets a meeting buy only once.
     const id = fingerprint([street, held.length + i, ...who].join("\n")).toString("hex");
-    yield* meet(id, street, { briefs, minimum, rates }, market);
+    yield* meet(id, street, { briefs, minimum, rates }, market, me);
   }
   if (tables.length === 0 && absent.length === 0) {
     yield { type: "nothing", reason: "Nobody has new tips, so there is nothing to talk about." };
   }
 }
 
-async function* meet(id: string, street: string, table: Table, market: Quote[]): AsyncGenerator<Step> {
+async function* meet(id: string, street: string, table: Table, market: Quote[], me?: string): AsyncGenerator<Step> {
   const seats: Seat[] = table.briefs.map(({ worker: { address, name, work, place, kind }, canSpend }) => ({
     who: address,
     ...{ name, work, place, canSpend },
@@ -118,7 +120,10 @@ async function* meet(id: string, street: string, table: Table, market: Quote[]):
   yield* talk(table, lines);
 
   yield { type: "deciding" };
-  const choices = [...new Map(lines.flatMap(({ backs }) => (backs ? [[backs.id, backs]] : []))).values()];
+  // A company that someone's rules name is always up for the vote, even if the talk passed it by.
+  const named = await sharesNamed(table.briefs.flatMap(({ worker: { rules } }) => (rules ? namedIn(rules) : [])));
+  const backed = lines.flatMap(({ backs }) => backs ?? []);
+  const choices = [...new Map([...backed, ...named].map((share) => [share.id, share])).values()];
   const heads = new Map(seats.map((seat) => [seat.who, headsOf(seat)]));
   const decisions = (choices.length > 0 ? await collect(table, lines, choices) : []).map((decision) => ({
     ...decision,
@@ -140,7 +145,19 @@ async function* meet(id: string, street: string, table: Table, market: Quote[]):
   let result = "nothing" in outcome ? outcome.nothing : "";
   if (pool && share && price) {
     const all = [...heads.values()].reduce((sum, count) => sum + count, 0);
-    yield { type: "buying", verdict: { share, total: pool.total, people: pool.people, all } };
+    const mine = table.briefs.find(({ worker }) => worker.address === me);
+    const decided = decisions.find(({ who }) => who === me);
+    const checks =
+      mine?.worker.rules &&
+      check(mine.worker.rules, {
+        tips: mine.tips.dollars,
+        amount: pool.parts.find(({ who }) => who === me)?.amount ?? 0,
+        share: share.name,
+        isNamed: (await sharesNamed(namedIn(mine.worker.rules))).some(({ id }) => id === share.id),
+        vote: choices.find(({ id }) => id === decided?.vote)?.name,
+        isRefused: decided !== undefined && !(share.id in decided.amounts),
+      });
+    yield { type: "buying", verdict: { share, total: pool.total, people: pool.people, all, ...(checks && { checks }) } };
     try {
       bought = await buy(id, minutes, share, pool.parts, table);
       yield { type: "bought", bought };

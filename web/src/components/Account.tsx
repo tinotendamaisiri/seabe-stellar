@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { act, call, heldHere, logOut, newKeys, proofFor, rememberAccount } from "@/lib/device";
+import { sumUp } from "@/lib/rules";
 import { nextShift } from "@/lib/clock";
 import { LIVELY } from "@/lib/tables";
 import type { AccountView, Person } from "@/lib/types";
@@ -13,6 +14,7 @@ import { Countdown } from "./Countdown";
 import { Investments } from "./Investments";
 import { blank, fromMinutes, Meeting } from "./Meeting";
 import { MoneySide } from "./MoneySide";
+import { RulesForm } from "./RulesForm";
 import { Scene } from "./Scene";
 import { Settings } from "./Settings";
 import { TipCode } from "./TipCode";
@@ -78,8 +80,8 @@ export function Account({ address, site }: { address: string; site: string | nul
   }
 
   // The clock runs on while there is nothing to invest, or while a meeting is on.
-  const hasTips = (view?.me.tips ?? 0) > 0;
-  const onEnd = useCallback((job: string) => void (hasTips && !isOut && clockOut(job)), [hasTips, isOut, clockOut]);
+  const isReady = (view?.me.tips ?? 0) > 0 && view?.rules !== undefined;
+  const onEnd = useCallback((job: string) => void (isReady && !isOut && clockOut(job)), [isReady, isOut, clockOut]);
 
   if (!isHere) {
     return (
@@ -116,7 +118,7 @@ export function Account({ address, site }: { address: string; site: string | nul
     );
   }
 
-  const { me, meetings, letters, shifts, zone, around } = view;
+  const { me, rules, meetings, letters, shifts, zone, around } = view;
   return (
     <div className="account">
       <header className="corner">
@@ -135,15 +137,30 @@ export function Account({ address, site }: { address: string; site: string | nul
       </section>
 
       <div className="beside">
+        {!rules && (
+          <section className="panel rules">
+            <h2>Set your rules</h2>
+            <p>Your agent can only invest inside them, so it waits for you.</p>
+            <RulesForm address={address} onChange={refresh} />
+          </section>
+        )}
         <section className="panel clock">
           {shifts.length > 0 && <Countdown shifts={shifts} zone={zone} onEnd={onEnd} />}
           <button
             onClick={() => clockOut(shifts.length > 0 ? nextShift(shifts, zone).shift.work : me.work)}
-            disabled={!hasTips}
+            disabled={!isReady}
           >
             Clock out now
           </button>
-          {hasTips ? <Around around={around} /> : <p className="around">Your agent starts with your next tip.</p>}
+          {me.tips > 0 ? <Around around={around} /> : <p className="around">Your agent starts with your next tip.</p>}
+          {rules && (
+            <p className="policy">
+              <strong>Your rules:</strong> {sumUp(rules)}{" "}
+              <button type="button" className="link" onClick={() => setChanging(true)}>
+                Change
+              </button>
+            </p>
+          )}
           {failed && <p className="error" role="alert">{failed}</p>}
         </section>
         <MoneySide>

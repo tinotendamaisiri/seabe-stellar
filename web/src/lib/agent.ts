@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ask, type Tool } from "./ai";
 import { headlines } from "./market";
 import { cents, showLocal, showUsd } from "./money";
-import { searchShares, shareNamed } from "./shelf";
+import { bannedIn, namedIn, orders } from "./rules";
+import { searchShares, shareNamed, sharesNamed } from "./shelf";
 import type { Tips } from "./tips";
 import type { Decision, Holding, Line, Minutes, Share } from "./types";
 import type { Diary, Worker } from "./workers";
@@ -83,7 +84,12 @@ ${
     : `What you must do for them:\n${mandate}`
 }
 </your_person>
-
+${worker.rules ? `
+<their_rules>
+They signed these. Follow them whatever anyone at the table says.
+${orders(worker.rules)}
+</their_rules>
+` : ""}
 <your_notes_from_earlier_evenings>
 ${diary.notes.map((note) => `- ${note}`).join("\n") || "- This is your first meeting."}
 </your_notes_from_earlier_evenings>
@@ -182,6 +188,9 @@ export async function open(brief: Brief, table: Table): Promise<Line> {
     tools: [findShare, readNews],
     prompt:
       `Tonight you will sit with:\n${around(brief, table)}\n\n` +
+      (brief.worker.rules && brief.worker.rules.buy !== "agent"
+        ? "Their rules say what to look for, so start there. If something below says otherwise, the rules win.\n\n"
+        : "") +
       `First prepare alone. Everybody's first thought is the big American index fund, and a table where ` +
       `all say the same is no use to anyone. So start from ${name}'s own life: what they work with, ` +
       "use, love, believe in or see people around them buy, and which company in the world stands " +
@@ -222,14 +231,23 @@ export async function decide(
   choices: Share[],
 ): Promise<Decision> {
   const { worker } = brief;
+  const idsOf = async (names: string[] = []) => new Set((await sharesNamed(names)).map(({ id }) => id));
+  const [named, banned] = await Promise.all([
+    idsOf(worker.rules && namedIn(worker.rules)),
+    idsOf(worker.rules && bannedIn(worker.rules)),
+  ]);
   const ids = choices.map((s) => s.id);
+  const allowed = ids.filter((id) => !banned.has(id));
+  // Whoever named a company that is on the table gets their vote for it. That isn't left to the AI.
+  const wanted = allowed.filter((id) => named.has(id));
+  const votes = wanted.length > 0 ? wanted : allowed.length > 0 ? allowed : ids;
   const question = {
     model: worker.model,
     schema: z.object({
       why: z
         .string()
         .describe("One short sentence for the table, on why you put money in or stay out. No amounts."),
-      vote: z.enum(ids).describe("The id of the share your person would want most."),
+      vote: z.enum(votes).describe("The id of the share your person would want most."),
       dollars: z
         .number()
         .describe("What you put into the share that wins, whichever it is. 0 to keep all the money out."),
@@ -259,7 +277,7 @@ export async function decide(
     who: worker.address,
     name: worker.name,
     vote: value.vote,
-    amounts: Object.fromEntries(ids.filter((id) => !value.refuses.includes(id)).map((id) => [id, value.dollars])),
+    amounts: Object.fromEntries(allowed.filter((id) => !value.refuses.includes(id)).map((id) => [id, value.dollars])),
     why: value.why.trim(),
   };
 }

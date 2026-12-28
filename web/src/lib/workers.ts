@@ -20,6 +20,7 @@ import type {
   Place,
   PrivateView,
   Reach,
+  Rules,
   Shift,
   StreetView,
   WorkerView,
@@ -39,6 +40,8 @@ export type Worker = {
   /** Their jobs, if they told us when they clock out, and the time zone of those times. */
   shifts?: Shift[];
   zone?: string;
+  /** What they allow their agent to do. Sample workers have none. */
+  rules?: Rules;
   /** The AI their agent thinks with, if they picked one. */
   model?: string;
 };
@@ -163,6 +166,7 @@ export async function readAccount(me: Worker): Promise<AccountView> {
   return {
     ledger,
     me: show(me, tips, holdings),
+    rules: me.rules,
     balance: fromUsd(balance),
     shifts: me.shifts ?? [],
     zone: me.zone ?? "UTC",

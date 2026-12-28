@@ -4,28 +4,23 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 import { act, keep, newKeys, notePasskey, rememberAccount } from "@/lib/device";
 import { makePasskey } from "@/lib/passkey";
+import { limitsOf } from "@/lib/rules";
 import type { Reach } from "@/lib/types";
 import { LogIn } from "./LogIn";
-import { LimitFields, ReachField } from "./PersonFields";
+import { ReachField } from "./PersonFields";
+import { readRules, RulesFields } from "./RulesFields";
 import { Suggest } from "./Suggest";
 import { useTask } from "./useTask";
 
 /** One text for the agent, which the person can read and change later. */
-const wishes = (goals: string, companies: string, likes: string) =>
-  [
-    goals,
-    companies && `Companies I’d like to invest in: ${companies}`,
-    likes && `What I like: ${likes}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+const wishes = (goals: string, likes: string) =>
+  [goals, likes && `What I like: ${likes}`].filter(Boolean).join("\n");
 
 /** Someone who lives on tips opens an account. Its key is made on their device. */
 export function CreateAccount() {
   const router = useRouter();
   const { busy, error, run } = useTask();
   const [where, setWhere] = useState("");
-  const [companies, setCompanies] = useState("");
   // A second try, after a failure, opens the account under the same key.
   const own = useRef<string>(undefined);
 
@@ -44,15 +39,16 @@ export function CreateAccount() {
     const text = (name: string) => String(form.get(name)).trim();
     run("Opening your account on Stellar…", async () => {
       const address = (own.current ??= await makeKey(text("name")));
+      const rules = readRules(form);
       const person = {
         address,
         name: text("name"),
         work: text("work"),
         where: where.trim(),
-        goals: wishes(text("goals"), companies.replace(/[\s,]+$/, ""), text("likes")),
+        goals: wishes(text("goals"), text("likes")),
         reach: text("reach") as Reach,
-        dailyMax: Number(form.get("dailyMax")),
-        keep: Number(form.get("keep")),
+        rules,
+        ...limitsOf(rules),
         clockOut: text("clockOut"),
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
@@ -92,27 +88,20 @@ export function CreateAccount() {
           Your financial goals
           <textarea name="goals" rows={2} maxLength={400} required placeholder="Saving for college" />
         </label>
-        <div className="pair">
-          <label>
-            Companies you’d like to invest in
-            <Suggest from="companies" name="companies" value={companies} onChange={setCompanies} many placeholder="Any you know" />
-          </label>
-          <label>
-            What you like
-            <input name="likes" maxLength={160} autoComplete="off" placeholder="Football, cooking, cars" />
-          </label>
-        </div>
+        <label>
+          What you like
+          <input name="likes" maxLength={160} autoComplete="off" placeholder="Football, cooking, cars" />
+        </label>
         <small>
           Only your agent reads your goals and interests. Others see your name, work and city when
           your agents meet.
         </small>
-        <details className="limits">
-          <summary>Your agent’s limits</summary>
-          <div>
-            <LimitFields />
-            <ReachField value="world" />
-          </div>
-        </details>
+        <section className="rules">
+          <h3>Your rules</h3>
+          <p>Your agent can only invest inside them.</p>
+          <RulesFields />
+        </section>
+        <ReachField value="world" />
         <div className="row center">
           <button disabled={busy !== null}>Create my account</button>
           <LogIn className="button plain" />

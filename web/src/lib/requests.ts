@@ -5,6 +5,7 @@ import { isZone } from "./clock";
 import { BadRequest } from "./errors";
 import type { Suggestion } from "./geography";
 import { models } from "./models";
+import { NEVER } from "./rules";
 import { REACHES } from "./types";
 import { readWorkers, type Worker } from "./workers";
 
@@ -22,6 +23,18 @@ export const Profile = z.object({
   dailyMax: dollars,
   keep: dollars,
 });
+const names = z.string().trim().max(160);
+const RulesBody = z
+  .object({
+    invest: z.enum(["all", "half", "above"]),
+    above: dollars,
+    dailyMax: dollars.min(1),
+    buy: z.enum(["named", "known", "funds", "agent"]),
+    companies: names,
+    never: z.array(z.enum(NEVER)).max(NEVER.length),
+    neverCompanies: names,
+  })
+  .refine(({ buy, companies }) => buy !== "named" || companies !== "", "Name at least one company.");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Not a time");
 const zone = z.string().max(60).refine(isZone, "Not a time zone");
 /** What a worker can change without signing anything on Stellar. */
@@ -29,6 +42,7 @@ export const Changes = Profile.pick({ goals: true, reach: true })
   .extend({
     shifts: z.array(Profile.pick({ work: true, where: true }).extend({ clockOut: time })).min(1).max(3),
     zone,
+    rules: RulesBody,
     model: z.string().refine((id) => models().some((model) => model.id === id), "Not one of the AIs here"),
   })
   .partial();
@@ -38,7 +52,7 @@ export const ActionBody = z.discriminatedUnion("kind", [
     street: StreetId.optional(),
     samplesFor: address.optional(),
     people: z
-      .array(Profile.extend({ address, clockOut: time.optional(), zone: zone.optional() }))
+      .array(Profile.extend({ address, clockOut: time.optional(), zone: zone.optional(), rules: RulesBody.optional() }))
       .min(1)
       .max(6),
   }),

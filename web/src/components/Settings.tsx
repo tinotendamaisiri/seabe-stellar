@@ -3,14 +3,15 @@
 import { useEffect, useRef } from "react";
 import type { AccountView } from "@/lib/types";
 import { AddPhone } from "./AddPhone";
-import { LimitsForm, WishesForm } from "./AgentForms";
+import { WishesForm } from "./AgentForms";
 import { Jobs } from "./Jobs";
+import { RulesForm } from "./RulesForm";
 import { usePrivate } from "./usePrivate";
 
 type Props = { view: AccountView; onChange: () => Promise<void>; onClose: () => void; onSignOut: () => void };
 
 /** Everything someone can change about their account, on top of their own page. */
-export function Settings({ view: { me, shifts }, onChange, onClose, onSignOut }: Props) {
+export function Settings({ view: { me, shifts, rules }, onChange, onClose, onSignOut }: Props) {
   const { address, reach } = me;
   const { view, load, busy, error, run } = usePrivate(address);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -30,6 +31,10 @@ export function Settings({ view: { me, shifts }, onChange, onClose, onSignOut }:
         <AddPhone address={address} />
       </section>
       <section>
+        <h3>Your rules</h3>
+        <RulesForm address={address} rules={rules} onChange={onChange} />
+      </section>
+      <section>
         <h3>Your jobs</h3>
         <Jobs address={address} shifts={shifts} onChange={onChange} />
       </section>
@@ -38,10 +43,6 @@ export function Settings({ view: { me, shifts }, onChange, onClose, onSignOut }:
         {forms && <WishesForm {...forms} reach={reach} />}
         {busy && <p className="working" role="status">{busy}</p>}
         {error && <p className="error" role="alert">{error}</p>}
-      </section>
-      <section>
-        <h3>Limits</h3>
-        {forms && <LimitsForm {...forms} />}
       </section>
       <section>
         <h3>This account</h3>

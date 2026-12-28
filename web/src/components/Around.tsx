@@ -8,8 +8,6 @@ import { useNow } from "./useNow";
 const SHOW_MS = 5000;
 const SOON = 3 * 3600;
 
-type Line = { text: string; isDemo: boolean };
-
 /** Always the same number for the same moment, job and city, so that it doesn't jump about. */
 const demoNumber = (seed: string) =>
   12 + ([...seed].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, 7) % 180);
@@ -36,18 +34,17 @@ export function Around({ around }: { around: AccountView["around"] }) {
   const real = realLines(around);
   const pick = <T,>(list: T[], step: number) => list[(turn * step) % list.length];
 
-  const demo = (): Line => {
+  const demo = () => {
     const jobs = pick(JOBS, 3).toLowerCase();
     // The city is where the day really ends now. Only the number is made up.
     const city = cities.length > 0 && turn % 4 !== 0 ? `in ${pick(cities, 7)}` : "all over the world";
     const count = demoNumber(`${now.getUTCHours()}${jobs}${city}`);
-    return { text: `${count} ${jobs} are clocking out ${city}`, isDemo: true };
+    return `${count} ${jobs} are clocking out ${city}`;
   };
   const isRealTurn = real.length > 0 && turn % 2 === 0;
-  const { text, isDemo } = isRealTurn ? { text: real[(turn / 2) % real.length], isDemo: false } : demo();
   return (
     <p className="around" key={turn}>
-      {text} {isDemo && <small className="tag">demo number</small>}
+      {isRealTurn ? real[(turn / 2) % real.length] : demo()}
     </p>
   );
 }

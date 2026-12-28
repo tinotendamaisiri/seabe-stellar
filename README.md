@@ -25,7 +25,7 @@ wait for it or press "Clock out now". You watch the agents meet, and your
 tips go into the share most people want that day. Press your balance to see the tips behind it, by job.
 
 While few real people have tips to pool, sample groups take the other seats. One agent speaks for
-each group. Their head counts, and the numbers marked "demo number" on your page, are made up.
+each group. Their head counts are made up, and so is the number of people in the line under the countdown.
 
 ## How to run
 

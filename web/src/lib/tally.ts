@@ -1,4 +1,4 @@
-import { cents } from "./money";
+import { cents, showUsd } from "./money";
 import type { Decision, Line, Seat, Share } from "./types";
 
 export type Pool = { ticker: string; people: number; total: number; parts: { who: string; amount: number }[] };
@@ -10,6 +10,16 @@ export const allowed = (amount: number, canSpend: number) =>
 /** How many people an agent speaks for. The name of a sample group starts with it: "42 hotel maids". */
 export const headsOf = ({ name, isSample }: Pick<Seat, "name" | "isSample">) =>
   (isSample && Number.parseInt(name, 10)) || 1;
+
+/** What agents may do when an investment asks for a least amount from each person: enough, or nothing. */
+export function atLeast(decision: Decision, least: number, canSpend: number): Decision {
+  if (canSpend >= least) {
+    const enough = Object.entries(decision.amounts).filter(([, amount]) => amount >= least);
+    return { ...decision, amounts: Object.fromEntries(enough) };
+  }
+  const why = `The minimum is ${showUsd(least)}, and my person’s rules allow ${showUsd(canSpend)}. I follow the rules, so the money stays out.`;
+  return { ...decision, amounts: {}, why };
+}
 
 /**
  * Counts the people who want each share. The one with the most of them wins if its

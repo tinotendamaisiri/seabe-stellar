@@ -6,6 +6,8 @@ import { recall, recallList } from "./locker";
 import { noteKey } from "./secrets";
 import { cents, fromShares, fromUsd } from "./money";
 import { server } from "./network";
+import { CHAINS } from "./chains";
+import { freshAbroad, readAbroad } from "./purse";
 import { models } from "./models";
 import { dollarRates } from "./rates";
 import { latestPrice, shareById } from "./shelf";
@@ -58,6 +60,10 @@ export type Diary = {
   messages: Message[];
   /** What the agent took of its person's wishes to the last table. */
   mandate?: string;
+  /** Dollars from other chains that a meeting has already dealt with. */
+  kept?: number;
+  /** What went into shares on the last day that something did, from here and abroad. */
+  spent?: { day: string; dollars: number };
 };
 
 export async function readWorkers(addresses: string[]): Promise<Worker[]> {
@@ -90,14 +96,18 @@ export async function readDiaries(workers: Worker[]): Promise<Map<string, Diary>
 export const newTips = (diaries: Map<string, Diary>): Promise<Map<string, Tips>> =>
   tipsSince(new Map([...diaries].map(([address, { since }]) => [address, since])));
 
+type Held = [string, { shares: bigint; paid: bigint }][];
+
 export async function readHoldings(address: string): Promise<Holding[]> {
-  const held = await read<[string, { shares: bigint; paid: bigint }][]>(
-    deployment.seabe,
-    "get_holdings",
-    { worker: address },
+  const [home, abroad] = await Promise.all(
+    [deployment.seabe, deployment.abroad].map((id) => read<Held>(id, "get_holdings", { worker: address })),
   );
+  const held = [
+    ...home.map(([id, held]) => ({ id, ...held, isAbroad: false })),
+    ...abroad.map(([id, held]) => ({ id, ...held, isAbroad: true })),
+  ];
   return Promise.all(
-    held.map(async ([id, { shares, paid }]) => {
+    held.map(async ({ id, shares, paid, isAbroad }) => {
       const [share, latest] = await Promise.all([
         shareById(id).catch(() => null),
         latestPrice(id).catch(() => null),
@@ -108,6 +118,7 @@ export async function readHoldings(address: string): Promise<Holding[]> {
         shares: count,
         paid: fromUsd(paid),
         worth: latest && count * latest.price,
+        ...(isAbroad && { isAbroad }),
       };
     }),
   );
@@ -164,6 +175,10 @@ export async function readAccount(me: Worker): Promise<AccountView> {
     return workers.filter((_, i) => left[i] > 0);
   };
   const others = group.filter((w) => w.address !== me.address && tips.get(w.address)!.dollars > 0);
+  const purse = await readAbroad(me);
+  const fresh = freshAbroad(purse, diaries.get(me.address)!);
+  const mine = tips.get(me.address)!;
+  tips.set(me.address, { ...mine, dollars: cents(mine.dollars + fresh) });
   const [guests, rested] = await Promise.all([canSpend(others), canSpend(samples)]);
   const table = seat([me, ...guests]).find((t) => t.includes(me))!;
   return {
@@ -171,6 +186,10 @@ export async function readAccount(me: Worker): Promise<AccountView> {
     me: show(me, tips, holdings),
     rules: me.rules,
     ethereum: me.abroad?.address,
+    abroad: [
+      { from: "Stellar", dollars: purse.here },
+      ...purse.there.map(({ id, dollars }) => ({ from: CHAINS[id].name, dollars })),
+    ].filter(({ dollars }) => dollars > 0),
     balance: fromUsd(balance),
     shifts: me.shifts ?? [],
     zone: me.zone ?? "UTC",

@@ -1,3 +1,4 @@
+import type { ChainId } from "./chains";
 import type { Model } from "./models";
 import type { Check } from "./rules";
 import type { Abroad } from "./terms";
@@ -45,7 +46,14 @@ export type Shift = { work: string; where: string; clockOut: string };
 
 export type Share = { id: string; name: string; exchange: string };
 
-export type Holding = { share: Share; shares: number; paid: number; worth: number | null };
+export type Holding = {
+  share: Share;
+  shares: number;
+  paid: number;
+  worth: number | null;
+  /** Bought with dollars from another chain, which a contract of its own holds. */
+  isAbroad?: true;
+};
 
 /** What anyone with the street's link can see about a worker. */
 export type WorkerView = {
@@ -120,7 +128,25 @@ export type Bought = {
   closedSince?: string;
   total: number;
   url: string;
+  /** The purchase with dollars from other chains, which has a contract of its own. */
+  abroadUrl?: string;
   parts: { who: string; name: string; amount: number; shares: number }[];
+};
+
+/** Someone's dollars on their way from another chain to their own account on Stellar. */
+export type Trip = {
+  who: string;
+  name: string;
+  from: ChainId;
+  dollars: number;
+  /** Where anyone can see the dollars leave, or being held back. */
+  sent: string;
+  /** Where anyone can see them arrive on Stellar. */
+  landed?: string;
+  /** The contract held them back: the agent asked for more than its person's rules leave. */
+  refused?: { asked: number; left: number };
+  /** Broke off on the way. The dollars are brought in before the next meeting. */
+  isLate?: true;
 };
 
 export type Seat = {
@@ -140,6 +166,8 @@ export type Minutes = {
   seats: Seat[];
   lines: Line[];
   decisions: Decision[];
+  /** The least each person has to put in, if tonight's investment asks for one. */
+  leastEach?: number;
   /** The share most people wanted, or why there is none. */
   outcome: { share: Share; price: number } | { nothing: string };
 };
@@ -149,6 +177,8 @@ export type MeetingView = {
   /** The exact text that was fingerprinted. */
   minutes: string;
   bought: Bought | null;
+  /** The dollars that came from other chains for it, or were held back. */
+  trips?: Trip[];
 };
 
 export type Step =
@@ -164,6 +194,8 @@ export type Step =
   | { type: "decided"; decisions: Decision[] }
   /** The share with the most people behind it is being bought. */
   | { type: "buying"; verdict: Verdict }
+  /** Dollars left another chain, arrived on Stellar, or were held back. */
+  | { type: "moved"; trip: Trip }
   | { type: "bought"; bought: Bought }
   | { type: "nothing"; reason: string }
   | { type: "told"; who: string }
@@ -199,6 +231,8 @@ export type AccountView = {
   me: WorkerView;
   /** Their address on Ethereum, once their rules are signed for it. */
   ethereum?: string;
+  /** Their dollars on other chains, and those that have come to Stellar from there. */
+  abroad: { from: string; dollars: number }[];
   /** Accounts from before there were rules have none until their owner sets them. */
   rules?: Rules;
   /** All the money in their account, in dollars. */
@@ -234,7 +268,7 @@ export type Action =
   | { kind: "limits"; address: string; dailyMax: number; keep: number }
   /** The same limits for dollars that come from other chains. */
   | { kind: "abroad"; address: string; dailyMax: number; keep: number; abroad: Abroad }
-  | { kind: "sell"; address: string; ticker: string; shares: number };
+  | { kind: "sell"; address: string; ticker: string; shares: number; isAbroad?: boolean };
 
 /** An action ready to sign: one entry for each worker who has to approve it. */
 export type ToSign = { draft: string; entries: string[]; until: number };

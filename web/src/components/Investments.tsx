@@ -2,16 +2,18 @@
 
 import { act } from "@/lib/device";
 import { showShares, showUsd } from "@/lib/money";
-import type { MeetingView, Minutes, WorkerView } from "@/lib/types";
+import type { Holding, MeetingView, Minutes, WorkerView } from "@/lib/types";
 import { useTask } from "./useTask";
 
 type Props = { me: WorkerView; meetings: MeetingView[]; onChange: () => Promise<void> };
 
 /** Every purchase of this share that someone took part in, as Stellar recorded it. */
-const proofsOf = (meetings: MeetingView[], address: string, ticker: string) =>
+const proofsOf = (meetings: MeetingView[], address: string, { share: { id }, isAbroad }: Holding) =>
   meetings.flatMap(({ minutes, bought }) =>
-    bought?.share.id === ticker && bought.parts.some(({ who }) => who === address)
-      ? [{ url: bought.url, at: (JSON.parse(minutes) as Minutes).at }]
+    bought?.share.id === id && bought.parts.some(({ who }) => who === address)
+      ? [{ url: isAbroad ? bought.abroadUrl : bought.url, at: (JSON.parse(minutes) as Minutes).at }].filter(
+          ({ url }) => url && (isAbroad || url !== bought.abroadUrl),
+        )
       : [],
   );
 
@@ -20,9 +22,9 @@ export function Investments({ me, meetings, onChange }: Props) {
   const { address, holdings } = me;
   const { busy, error, run } = useTask();
 
-  const sell = (ticker: string, shares: number, name: string) =>
+  const sell = ({ share: { id: ticker, name }, shares, isAbroad }: Holding) =>
     run(`Selling ${name}…`, async () => {
-      await act({ kind: "sell", address, ticker, shares });
+      await act({ kind: "sell", address, ticker, shares, ...(isAbroad && { isAbroad }) });
       await onChange();
     });
 
@@ -31,17 +33,18 @@ export function Investments({ me, meetings, onChange }: Props) {
       <h3>Your investments</h3>
       {holdings.length === 0 && <p>Nothing yet. What your agent buys for you shows up here.</p>}
       <ul>
-        {holdings.map(({ share, shares, paid, worth }) => {
-          const proofs = proofsOf(meetings, address, share.id);
+        {holdings.map((holding) => {
+          const { share, shares, paid, worth, isAbroad } = holding;
+          const proofs = proofsOf(meetings, address, holding);
           return (
-            <li key={share.id}>
+            <li key={share.id + (isAbroad ? "-abroad" : "")}>
               <h4>{share.name}</h4>
               <p>{showUsd(worth ?? paid)}</p>
-              <small title={`${showShares(shares)} shares`}>From {showUsd(paid)} in tips</small>
+              <small title={`${showShares(shares)} shares`}>From {showUsd(paid)} in tips{isAbroad && " abroad"}</small>
               <button
                 className="plain"
                 disabled={busy !== null || worth === null}
-                onClick={() => sell(share.id, shares, share.name)}
+                onClick={() => sell(holding)}
               >
                 Sell
               </button>

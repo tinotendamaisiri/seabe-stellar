@@ -28,7 +28,7 @@ const RulesBody = z
   .object({
     invest: z.enum(["all", "half", "above"]),
     above: dollars,
-    dailyMax: dollars.min(1),
+    dailyMax: dollars.min(0.5),
     buy: z.enum(["named", "known", "funds", "agent"]),
     companies: names,
     never: z.array(z.enum(NEVER)).max(NEVER.length),
@@ -58,6 +58,12 @@ const AbroadBody = z.object({
     }),
   ),
 });
+/** Whether it comes from ourselves: the evening clock, or a script of ours that has the secret. */
+export function isOurs(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  return Boolean(secret) && request.headers.get("authorization") === `Bearer ${secret}`;
+}
+
 export const ActionBody = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("join"),
@@ -70,7 +76,7 @@ export const ActionBody = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("limits"), address, dailyMax: dollars, keep: dollars }),
   z.object({ kind: z.literal("abroad"), address, dailyMax: dollars, keep: dollars, abroad: AbroadBody }),
-  z.object({ kind: z.literal("sell"), address, ticker: text(32), shares: z.number().positive() }),
+  z.object({ kind: z.literal("sell"), address, ticker: text(32), shares: z.number().positive(), isAbroad: z.boolean().optional() }),
 ]);
 export const SignedBody = z.object({
   draft: z.string(),

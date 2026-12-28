@@ -1,7 +1,7 @@
 import { dayName, recallList } from "@/lib/locker";
 import { endDay } from "@/lib/meeting";
 import { BadRequest } from "@/lib/errors";
-import { respond } from "@/lib/requests";
+import { isOurs, respond } from "@/lib/requests";
 
 export const maxDuration = 300;
 
@@ -16,8 +16,7 @@ const DAYS = 7;
  */
 export const GET = (request: Request) =>
   respond(async () => {
-    const secret = process.env.CRON_SECRET;
-    if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+    if (!isOurs(request)) {
       throw new BadRequest("Only the evening clock can do that.", 403);
     }
     const started = Date.now();

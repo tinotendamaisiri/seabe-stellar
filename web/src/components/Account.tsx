@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { act, call, heldHere, logOut, newKeys, proofFor, rememberAccount } from "@/lib/device";
-import { sumUp } from "@/lib/rules";
+import { act, call, heldHere, logOut, newKeys, openAbroad, proofFor, rememberAccount } from "@/lib/device";
+import { limitsOf, sumUp } from "@/lib/rules";
 import { nextShift } from "@/lib/clock";
 import { LIVELY } from "@/lib/tables";
 import type { AccountView, Person } from "@/lib/types";
@@ -49,6 +49,11 @@ export function Account({ address, site }: { address: string; site: string | nul
     if (heldHere().includes(address)) refresh();
     else setHere(false);
   }, [address, refresh]);
+  // Accounts from before Seabe reached other chains get theirs here, and so does one where that failed.
+  const { rules: known, ethereum } = view ?? {};
+  useEffect(() => {
+    if (known && !ethereum) openAbroad(address, limitsOf(known)).catch(console.error);
+  }, [address, known, ethereum]);
   usePayments(view && [address], view?.ledger, refresh);
 
   const clockOut = useCallback(

@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import deployment from "@/deployment.json";
 import { explorerContract } from "@/lib/explorer";
 import { showShares, showUsd } from "@/lib/money";
-import type { Bought, Decision, Line, MeetingView, Minutes, Quote, Seat, Step, Verdict } from "@/lib/types";
+import type { Bought, Decision, Line, MeetingView, Minutes, Quote, Seat, Step, Trip, Verdict } from "@/lib/types";
 import { leading } from "@/lib/tally";
 import { Table } from "./Table";
+import { Trips } from "./Trips";
 
 /** A meeting as far as it has come. */
 export type Progress = {
@@ -22,6 +23,8 @@ export type Progress = {
   market: Quote[];
   /** What most people wanted, once that is known. */
   verdict?: Verdict;
+  /** Dollars from other chains, by whose they are and where they left. */
+  trips: Trip[];
   bought: Bought | null;
   /** Why nothing was bought, or why the meeting broke off. */
   ending: string;
@@ -36,6 +39,7 @@ export const blank = (id: string, seats: Seat[], minimum: number): Progress => (
   isDeciding: false,
   decisions: [],
   market: [],
+  trips: [],
   bought: null,
   ending: "",
 });
@@ -76,6 +80,11 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
       return change({ isDeciding: true });
     case "decided":
       return change({ isDeciding: false, decisions: step.decisions });
+    case "moved": {
+      const { trip } = step;
+      const others = (now?.trips ?? []).filter(({ who, from }) => who !== trip.who || from !== trip.from);
+      return change({ trips: [...others, trip] });
+    }
     case "bought":
       return change({ bought: step.bought });
     case "nothing":
@@ -89,20 +98,20 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
   }
 }
 
-export function fromMinutes({ id, minutes, bought }: MeetingView): Progress {
+export function fromMinutes({ id, minutes, bought, trips = [] }: MeetingView): Progress {
   const { at, seats, lines, decisions, outcome } = JSON.parse(minutes) as Minutes;
   const when = new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const what = bought ? `${bought.share.name}, ${showUsd(bought.total)}` : "nothing bought";
   return {
     ...blank(id, seats, 0),
-    ...{ lines, decisions, bought },
+    ...{ lines, decisions, trips, bought },
     title: `${when}: ${what}`,
     ending: bought ? "" : "nothing" in outcome ? outcome.nothing : "The contract refused the purchase.",
   };
 }
 
 export function Meeting({ progress, record }: { progress: Progress; record?: MeetingView }) {
-  const { seats, lines, speaking, isDeciding, decisions, bought, ending, minimum } = progress;
+  const { seats, lines, speaking, isDeciding, decisions, trips, bought, ending, minimum } = progress;
   if (seats.length === 0) return <p className="ending">{ending}</p>;
   const lead = leading(seats, lines);
   const total = bought?.total ?? (ending ? 0 : (lead?.dollars ?? 0));
@@ -146,6 +155,7 @@ export function Meeting({ progress, record }: { progress: Progress; record?: Mee
             })}
           </ul>
         )}
+        <Trips trips={trips} />
         {bought && (
           <div className="bought">
             <h3>

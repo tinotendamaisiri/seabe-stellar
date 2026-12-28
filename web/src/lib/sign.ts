@@ -5,12 +5,13 @@ import { dayName, save } from "./locker";
 import { toShares, usd } from "./money";
 import { server } from "./network";
 import { readCommas, readPlaces } from "./places";
+import { readAbroad } from "./purse";
 import { BadRequest } from "./errors";
 import { agentKey, lock, unlock } from "./secrets";
 import { latestPrice, type Price } from "./shelf";
 import type { Abroad } from "./terms";
 import type { Action, Person, ToSign } from "./types";
-import { type Diary, openGroup, readWorkers, samplesOf, type Worker, workersOn } from "./workers";
+import { type Diary, openGroup, readDiaries, readWorkers, samplesOf, type Worker, workersOn } from "./workers";
 
 /**
  * What only a worker can approve takes two steps: `prepare` works out the
@@ -24,7 +25,7 @@ type Draft = {
   method: string;
   args: Record<string, unknown>;
   /** Set when it is for the contract that takes dollars from other chains. */
-  abroad?: { worker: string; account: Abroad };
+  abroad?: { worker: string; account?: Abroad };
   joined?: Worker[];
   isNewGroup?: boolean;
 };
@@ -64,9 +65,13 @@ async function plan(action: Action): Promise<Draft> {
       return { ...(await setLimits([person(action.address, action)])), abroad: { worker: action.address, account: action.abroad } };
     }
     case "sell": {
-      const { address, ticker, shares } = action;
-      await quoteNow(ticker);
-      return { method: "sell", args: { worker: address, ticker, shares: toShares(shares) } };
+      const { address, ticker, shares, isAbroad } = action;
+      await quoteNow(ticker, isAbroad ? deployment.abroad : deployment.seabe);
+      return {
+        method: "sell",
+        args: { worker: address, ticker, shares: toShares(shares) },
+        ...(isAbroad && { abroad: { worker: address } }),
+      };
     }
     case "join": {
       const { people, samplesFor } = action;
@@ -126,12 +131,20 @@ export async function carryOut(sealed: string, entries: string[]): Promise<strin
   const draft = unpack(sealed);
   if (!draft) throw new Error("This draft isn't one of ours");
   const { hash } = await submit(contractOf(draft), draft.method, draft.args, entries);
-  if (draft.abroad) {
+  if (draft.abroad?.account) {
     const [worker] = await readWorkers([draft.abroad.worker]);
     await save([{ kind: "worker", about: worker.address, value: { ...worker, abroad: draft.abroad.account } }]);
   }
   if (draft.joined) await remember(draft.joined, draft.isNewGroup);
+  if (draft.method === "sell" && draft.abroad) await keepProceeds(draft.abroad.worker);
   return hash;
+}
+
+/** What someone gets for shares is theirs to keep, and no tip for the next meeting. */
+async function keepProceeds(address: string) {
+  const [worker] = await readWorkers([address]);
+  const diary = (await readDiaries([worker])).get(address)!;
+  await save([{ kind: "diary", about: address, value: { ...diary, kept: (await readAbroad(worker)).total } }]);
 }
 
 async function remember(joined: Worker[], isNewGroup = false) {
@@ -174,9 +187,9 @@ const openAccounts = (workers: string[]) =>
   });
 
 /** Has the broker report the latest price to the contract, and returns it. */
-export async function quoteNow(ticker: string): Promise<Price> {
+export async function quoteNow(ticker: string, contract = deployment.seabe): Promise<Price> {
   const latest = await latestPrice(ticker);
   if (!latest) throw new Error(`The broker has no price for ${ticker} right now`);
-  await write("broker", deployment.seabe, "set_price", { ticker, price: usd(latest.price) });
+  await write("broker", contract, "set_price", { ticker, price: usd(latest.price) });
   return latest;
 }

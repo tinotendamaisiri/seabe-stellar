@@ -94,7 +94,7 @@ export function RulesFields({ rules }: { rules?: Rules }) {
         onChoose={setDaily}
       />
       {daily === "other" && (
-        <Dollars name="dailyOther" label="Most in a day, in dollars" value={rules?.dailyMax} min={1} />
+        <Dollars name="dailyOther" label="Most in a day, in dollars" value={rules?.dailyMax} min={0.5} />
       )}
       <Choice name="buy" title="What should it buy?" options={BUY} chosen={buy} onChoose={setBuy} />
       {buy === "named" && (

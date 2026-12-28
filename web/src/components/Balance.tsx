@@ -12,7 +12,7 @@ const when = (at: string) => new Date(at).toLocaleString([], { weekday: "short",
  * clocked out of next.
  */
 export function Balance({ view }: { view: AccountView }) {
-  const { balance, me, history, shifts, zone, rates } = view;
+  const { balance, me, history, shifts, zone, rates, abroad } = view;
   const invested = me.holdings.reduce((sum, { worth, paid }) => sum + (worth ?? paid), 0);
   const local = showLocal(balance, me.currency, rates);
   const tips = history.map((tip) => ({
@@ -37,6 +37,12 @@ export function Balance({ view }: { view: AccountView }) {
           <dt>In shares</dt>
           <dd>{showUsd(invested)}</dd>
         </div>
+        {abroad.map(({ from, dollars }) => (
+          <div key={from}>
+            <dt>{from === "Stellar" ? "Arrived from other chains" : `On ${from}`}</dt>
+            <dd>{showUsd(dollars)}</dd>
+          </div>
+        ))}
       </dl>
       <h3>Tips this week</h3>
       <dl>

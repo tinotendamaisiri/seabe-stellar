@@ -6,6 +6,7 @@ import { models } from "./models";
 import { orders } from "./orders";
 import { bannedIn, namedIn } from "./rules";
 import { searchShares, shareNamed, sharesNamed } from "./shelf";
+import type { Abroad } from "./purse";
 import type { Tips } from "./tips";
 import type { Decision, Holding, Line, Minutes, Share } from "./types";
 import type { Diary, Worker } from "./workers";
@@ -22,12 +23,22 @@ export type Brief = {
   mandate: string;
   /** What the worker's limits leave for tonight. */
   canSpend: number;
+  /** How much of that is on Stellar already as tips paid here. The rest comes from other chains. */
+  home: number;
+  /** Their dollars from other chains. */
+  purse: Abroad;
   holdings: Holding[];
   /** The AIs that have answered for this agent tonight. */
   ran: Set<string>;
 };
 
-export type Table = { briefs: Brief[]; minimum: number; rates: Record<string, number> };
+export type Table = {
+  briefs: Brief[];
+  minimum: number;
+  /** The least each person has to put in, if tonight's investment asks for one. */
+  leastEach?: number;
+  rates: Record<string, number>;
+};
 
 /** Asks the AI that the worker picked, and keeps note of the one that answered. */
 async function think<S extends z.ZodType>(brief: Brief, question: Omit<Parameters<typeof ask<S>>[0], "model">) {
@@ -117,7 +128,7 @@ ${orders(worker.rules)}
 ${diary.notes.map((note) => `- ${note}`).join("\n") || "- This is your first meeting."}
 </your_notes_from_earlier_evenings>
 
-How an evening works. People who live on tips are too small to buy shares alone: the broker takes no order under ${showUsd(table.minimum)}. So their agents meet when the day ends, talk about which one share to buy, and pool the tips. You always buy a fraction: $2 buys $2 worth of a share, whatever one whole share costs. Only one share is bought tonight: the one most people want. An agent that speaks for a group counts for everyone in it. All who are in put their money into that one share, also those who hoped for another. Once the pool reaches ${showUsd(table.minimum)}, the order goes through for certain. Everyone owns exactly what their own money bought and can sell it any day the broker has a price, for no fee. If the pool misses ${showUsd(table.minimum)}, nothing is taken from anyone, so an offer costs nothing until enough others join. Any agent can keep its person's money out.
+How an evening works. People who live on tips are too small to buy shares alone: the broker takes no order under ${showUsd(table.minimum)}. So their agents meet when the day ends, talk about which one share to buy, and pool the tips. You always buy a fraction: $2 buys $2 worth of a share, whatever one whole share costs. Only one share is bought tonight: the one most people want. An agent that speaks for a group counts for everyone in it. All who are in put their money into that one share, also those who hoped for another. Once the pool reaches ${showUsd(table.minimum)}, the order goes through for certain. Everyone owns exactly what their own money bought and can sell it any day the broker has a price, for no fee. If the pool misses ${showUsd(table.minimum)}, nothing is taken from anyone, so an offer costs nothing until enough others join. Any agent can keep its person's money out.${table.leastEach ? ` Tonight everyone who is in puts in at least ${showUsd(table.leastEach)}.` : ""}
 
 How you behave:
 - Judge every idea by what ${worker.name} wants. Whether they need the money soon, what they fear and what they refuse matter more than being agreeable.

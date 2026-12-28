@@ -1,6 +1,6 @@
 import { count } from "@/lib/allowance";
 import { endDay } from "@/lib/meeting";
-import { respond, StreetId } from "@/lib/requests";
+import { isOurs, respond, StreetId } from "@/lib/requests";
 import { stream } from "@/lib/stream";
 
 /** A long talk between eight agents takes a few minutes. */
@@ -14,7 +14,9 @@ export async function POST(request: Request, { params }: Context) {
   if (!street.success) return respond(async () => StreetId.parse(null));
   try {
     await count(request, "clock-out", street.data);
-    return stream(endDay(street.data));
+    // Only our own test sets the least that everyone has to put in.
+    const least = Number(new URL(request.url).searchParams.get("least"));
+    return stream(endDay(street.data, undefined, isOurs(request) && least > 0 ? least : undefined));
   } catch (error) {
     return respond(() => Promise.reject(error));
   }

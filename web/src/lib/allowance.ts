@@ -1,5 +1,6 @@
 import { creditLeft } from "./ai";
 import { BadRequest } from "./errors";
+import { isOurs } from "./requests";
 import { dayName, recallList, save } from "./locker";
 
 /**
@@ -61,6 +62,8 @@ export function refusal(kind: Kind, uses: { account: Use[]; visitor: Use[]; site
 
 /** Counts this one, or refuses it if there were too many today. */
 export async function count(request: Request, kind: Kind, account?: string): Promise<void> {
+  // Our own test runs must not use up what visitors have.
+  if (isOurs(request)) return;
   const day = `${dayName(0)}:${kind}`;
   // Vercel sets this itself, so a visitor can't make it up.
   const visitor = request.headers.get("x-real-ip") ?? "here";

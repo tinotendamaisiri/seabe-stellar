@@ -44,7 +44,7 @@ const PERMISSION_DAYS = 90n;
 /** Whether this is exactly the action chosen for this worker, and nothing on top. */
 function isMine(action: Action, invocation: xdr.SorobanAuthorizedInvocation, worker: string) {
   const call = read(invocation);
-  const isAbroad = action.kind === "abroad";
+  const isAbroad = action.kind === "abroad" || (action.kind === "sell" && action.isAbroad);
   const seabe = isAbroad ? deployment.abroad : deployment.seabe;
   const token = isAbroad ? deployment.usdc : deployment.token;
   if (call?.contract !== seabe) return false;

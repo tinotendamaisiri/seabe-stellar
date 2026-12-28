@@ -4,22 +4,26 @@ import { isOutOfCredit } from "./ai";
 import { explorerTx, shortWallet } from "./explorer";
 import { Refusal, write } from "./chain";
 import { recallList, save } from "./locker";
-import { fromShares, showShares, showUsd, usd, SHARE_UNIT } from "./money";
+import { askTooMuch, bringAll, finishTrips } from "./journey";
+import { arrived, freshAbroad, readAbroad, spendable, spentWith, split } from "./purse";
+import { cents, fromShares, showShares, showUsd, usd, SHARE_UNIT } from "./money";
 import { server } from "./network";
 import { dollarRates } from "./rates";
-import { check, namedIn, portionOf } from "./rules";
+import { check, namedIn } from "./rules";
 import { agentKey, fingerprint } from "./secrets";
 import { latestPrice, sharesNamed, tradedToday } from "./shelf";
 import { quoteNow } from "./sign";
 import { LIVELY, seat } from "./tables";
-import { allowed, headsOf, winner } from "./tally";
-import type { Bought, Decision, Line, Minutes, Quote, Seat, Share, Step } from "./types";
+import { allowed, atLeast, headsOf, type Pool, winner } from "./tally";
+import type { Bought, Decision, Line, Minutes, Quote, Seat, Share, Step, Trip } from "./types";
 import { leftToday, minimumOrder, newTips, readDiaries, readHoldings, samplesOf, workersOn } from "./workers";
 
 /** Turns each agent gets after the opening, unless everyone agrees sooner. */
 const ROUNDS = 3;
 /** After this long nobody starts another round, so that time is left to buy before the server stops. */
 const TALK_MS = 150_000;
+/** The smallest order for dollars from other chains, as `deploy-abroad.ts` set it. */
+const MIN_ABROAD = 0.25;
 /** The price may rise this much while the deal is being signed. */
 const MAX_RISE = 1.01;
 
@@ -44,6 +48,7 @@ const attempt = <T>(answer: Promise<T>): Promise<T | null> =>
 export async function* endDay(
   street: string,
   leaving?: { address: string; job: string },
+  leastEach?: number,
 ): AsyncGenerator<Step> {
   const me = leaving?.address;
   const [workers, held, minimum, rates, market] = await Promise.all([
@@ -57,21 +62,27 @@ export async function* endDay(
       return [];
     }),
   ]);
+  await Promise.all(workers.map(finishTrips));
   const diaries = await readDiaries(workers);
   const tips = await newTips(diaries);
+  const purses = new Map(await Promise.all(workers.map(async (w) => [w.address, await readAbroad(w)] as const)));
+  const abroadOf = (address: string) => freshAbroad(purses.get(address)!, diaries.get(address)!);
   const guests = await Promise.all(
     workers
-      .filter(({ address }) => tips.get(address)!.dollars > 0)
+      .filter(({ address }) => tips.get(address)!.dollars + abroadOf(address) > 0)
       .map(async (known) => {
         const { address, place, reach } = known;
         // Someone with two jobs comes as what they were working as today.
         const worker = address === me ? { ...known, work: leaving?.job || known.work } : known;
         const [left, holdings] = await Promise.all([leftToday(address), readHoldings(address)]);
-        const earned = tips.get(address)!;
-        const isReady = known.kind !== "own" || known.rules !== undefined;
-        const canSpend = isReady ? allowed(portionOf(earned.dollars, known.rules), left) : 0;
+        const [here, abroad] = [tips.get(address)!, abroadOf(address)];
+        const earned = { dollars: cents(here.dollars + abroad), count: here.count + (abroad > 0 ? 1 : 0) };
         const diary = diaries.get(address)!;
-        const brief: Brief = { worker, diary, tips: earned, canSpend, holdings, mandate: "", ran: new Set() };
+        const isReady = known.kind !== "own" || known.rules !== undefined;
+        const canSpend = isReady ? spendable(known, diary, { home: here.dollars, left, abroad }) : 0;
+        const home = Math.min(here.dollars, left);
+        const purse = purses.get(address)!;
+        const brief: Brief = { worker, diary, tips: earned, canSpend, home, purse, holdings, mandate: "", ran: new Set() };
         return { place, reach, brief };
       }),
   );
@@ -100,12 +111,16 @@ export async function* endDay(
     // The same people closing the same day twice hold the same meeting, and the
     // contract lets a meeting buy only once.
     const id = fingerprint([street, held.length + i, ...who].join("\n")).toString("hex");
-    yield* meet(id, street, { briefs, minimum, rates }, market, me);
+    yield* meet(id, street, { briefs, minimum: lowest(briefs, minimum), leastEach, rates }, market, me);
   }
   if (tables.length === 0 && absent.length === 0) {
     yield { type: "nothing", reason: "Nobody has new tips, so there is nothing to talk about." };
   }
 }
+
+/** The smallest order that anyone's dollars can go into. */
+const lowest = (briefs: Brief[], minimum: number) =>
+  briefs.some(({ canSpend, home }) => canSpend > home) ? Math.min(minimum, MIN_ABROAD) : minimum;
 
 async function* meet(id: string, street: string, table: Table, market: Quote[], me?: string): AsyncGenerator<Step> {
   const seats: Seat[] = table.briefs.map(({ worker: { address, name, work, place, kind }, canSpend }) => ({
@@ -129,6 +144,7 @@ async function* meet(id: string, street: string, table: Table, market: Quote[], 
     ...decision,
     heads: heads.get(decision.who),
   }));
+  const trips: Trip[] = [];
   yield { type: "decided", decisions };
 
   const at = new Date().toISOString();
@@ -139,7 +155,7 @@ async function* meet(id: string, street: string, table: Table, market: Quote[], 
     pool && share && price
       ? { share, price }
       : { nothing: whyNothing(decisions, table.minimum, choices, share) };
-  const minutes = JSON.stringify({ id, at, seats, lines, decisions, outcome } satisfies Minutes);
+  const minutes = JSON.stringify({ id, at, seats, lines, decisions, outcome, ...(table.leastEach && { leastEach: table.leastEach }) } satisfies Minutes);
 
   let bought: Bought | null = null;
   let result = "nothing" in outcome ? outcome.nothing : "";
@@ -159,8 +175,13 @@ async function* meet(id: string, street: string, table: Table, market: Quote[], 
       });
     yield { type: "buying", verdict: { share, total: pool.total, people: pool.people, all, ...(checks && { checks }) } };
     try {
-      bought = await buy(id, minutes, share, pool.parts, table);
-      yield { type: "bought", bought };
+      for await (const trip of gather(id, pool.parts, table)) {
+        trips.push(trip);
+        yield { type: "moved", trip };
+      }
+      bought = await buyAll(id, minutes, share, pool.parts, table);
+      if (bought) yield { type: "bought", bought };
+      else result = "The dollars from other chains are still on their way, so nothing was bought tonight.";
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       result = `The contract refused the purchase (${error.code}). All the money stayed where it was.`;
@@ -168,7 +189,30 @@ async function* meet(id: string, street: string, table: Table, market: Quote[], 
   }
   if (!bought) yield { type: "nothing", reason: result };
 
-  yield* tellEveryone(table, { lines, decisions }, bought, result, { id, street, at, minutes });
+  yield* tellEveryone(table, { lines, decisions }, bought, result, { id, street, at, minutes, trips: lastOf(trips) });
+}
+
+/** Where each journey ended. */
+const lastOf = (trips: Trip[]) => [...new Map(trips.map((trip) => [`${trip.who}:${trip.from}`, trip])).values()];
+
+/**
+ * Once the agents have decided, the dollars on other chains set out. An agent
+ * whose person's limit is below tonight's least asks all the same, so that
+ * everyone can see the contract hold it to the rules.
+ */
+async function* gather(id: string, parts: Pool["parts"], { briefs, leastEach = 0 }: Table): AsyncGenerator<Trip> {
+  const decision = `0x${id}` as const;
+  const travellers = parts.flatMap(({ who, amount }) => {
+    const { worker, home, purse } = briefs.find((b) => b.worker.address === who)!;
+    const { fromAbroad } = split(amount, home);
+    return fromAbroad > 0 ? [{ worker, purse, dollars: fromAbroad }] : [];
+  });
+  for (const { worker, purse, canSpend } of briefs) {
+    const from = purse.there.find(({ dollars }) => dollars >= leastEach);
+    if (!worker.rules || !from || canSpend >= leastEach || worker.rules.dailyMax >= leastEach) continue;
+    yield await askTooMuch(worker, from.id, leastEach, decision);
+  }
+  yield* bringAll(travellers, decision);
 }
 
 /** A line as everyone hears it, with what the share in it costs. */
@@ -234,7 +278,8 @@ async function collect(table: Table, lines: Line[], choices: Share[]): Promise<D
       const { address: who, name } = brief.worker;
       const why = "My line went dead before I could decide, so the money stays where it is.";
       const silent: Decision = { who, name, amounts: {}, why };
-      const decision = (await attempt(decide(brief, table, lines, choices))) ?? silent;
+      const wish = (await attempt(decide(brief, table, lines, choices))) ?? silent;
+      const decision = table.leastEach ? atLeast(wish, table.leastEach, brief.canSpend) : wish;
       const amounts = Object.entries(decision.amounts).map(
         ([id, dollars]) => [id, allowed(dollars, brief.canSpend)] as const,
       );
@@ -259,18 +304,57 @@ function whyNothing(
   );
 }
 
+/**
+ * Tips on Stellar and dollars from other chains are held by two contracts, so
+ * a table with both buys the same share in each. Null if no order was large enough.
+ */
+async function buyAll(id: string, minutes: string, share: Share, parts: Pool["parts"], table: Table): Promise<Bought | null> {
+  const divided = await Promise.all(
+    parts.map(async ({ who, amount }) => {
+      const { fromHome, fromAbroad } = split(amount, table.briefs.find((b) => b.worker.address === who)!.home);
+      // Circle keeps a hundredth of a percent, so this can be a little less than what set out.
+      return { who, fromHome, fromAbroad: fromAbroad > 0 ? Math.min(fromAbroad, await arrived(who)) : 0 };
+    }),
+  );
+  const orders = [
+    { contract: deployment.seabe, least: await minimumOrder(), parts: divided.map(({ who, fromHome }) => ({ who, amount: fromHome })) },
+    { contract: deployment.abroad, least: MIN_ABROAD, parts: divided.map(({ who, fromAbroad }) => ({ who, amount: fromAbroad })) },
+  ]
+    .map((order) => ({ ...order, parts: order.parts.filter(({ amount }) => amount > 0) }))
+    .filter(({ parts, least }) => parts.length > 0 && parts.reduce((sum, { amount }) => sum + amount, 0) >= least);
+  const bought: Bought[] = [];
+  for (const { contract, parts } of orders) {
+    const one = await buy(contract, id, minutes, share, parts, table);
+    bought.push(contract === deployment.abroad ? { ...one, abroadUrl: one.url } : one);
+  }
+  const [first, second] = bought;
+  if (!first || !second) return first ?? null;
+  const owners = [...new Set([...first.parts, ...second.parts].map(({ who }) => who))];
+  return {
+    ...first,
+    abroadUrl: second.url,
+    total: first.total + second.total,
+    parts: owners.map((who) => {
+      const both = [first, second].flatMap(({ parts }) => parts.filter((part) => part.who === who));
+      const sum = (of: "amount" | "shares") => both.reduce((total, part) => total + part[of], 0);
+      return { ...both[0], amount: sum("amount"), shares: sum("shares") };
+    }),
+  };
+}
+
 /** Every agent who is in signs the same deal, and the contract does the rest. */
 async function buy(
+  contract: string,
   id: string,
   minutes: string,
   share: Share,
   parts: { who: string; amount: number }[],
   { briefs }: Table,
 ): Promise<Bought> {
-  const { price, closedSince } = await quoteNow(share.id);
+  const { price, closedSince } = await quoteNow(share.id, contract);
   const { hash } = await write(
     "agent",
-    deployment.seabe,
+    contract,
     "buy",
     {
       deal: {
@@ -299,14 +383,14 @@ async function buy(
   };
 }
 
-type Record = { id: string; street: string; at: string; minutes: string };
+type Record = { id: string; street: string; at: string; minutes: string; trips: Trip[] };
 
 async function* tellEveryone(
   table: Table,
   said: Pick<Minutes, "lines" | "decisions">,
   bought: Bought | null,
   nothing: string,
-  { id, street, at, minutes }: Record,
+  { id, street, at, minutes, trips }: Record,
 ): AsyncGenerator<Step> {
   const ledger = (await server.getLatestLedger()).sequence;
   const resultFor = ({ worker }: Brief) => {
@@ -326,7 +410,9 @@ async function* tellEveryone(
       // Nobody reads the letters of sample workers.
       const { message, note } =
         worker.kind === "sample" ? bare : await report(brief, table, said, result).catch(() => bare);
-      const isIn = bought?.parts.some((p) => p.who === worker.address);
+      const part = bought?.parts.find((p) => p.who === worker.address);
+      const isIn = part !== undefined;
+      const kept = isIn && worker.abroad ? (await readAbroad(worker)).total : diary.kept;
       const letter = { meeting: id, at, result, text: message };
       return {
         kind: "diary" as const,
@@ -337,13 +423,18 @@ async function* tellEveryone(
           notes: [...diary.notes, note].slice(-10),
           messages: [...diary.messages, letter].slice(-20),
           mandate: brief.mandate,
+          ...(kept !== undefined && { kept }),
+          ...(part ? { spent: spentWith(diary, part.amount) } : diary.spent && { spent: diary.spent }),
         },
       };
     }),
   );
   await save(
-    [...diaries, { kind: "meeting", about: id, value: { id, minutes, bought } }],
-    [{ kind: "meetings", about: street, value: id }],
+    [...diaries, { kind: "meeting", about: id, value: { id, minutes, bought, ...(trips.length > 0 && { trips }) } }],
+    [
+      { kind: "meetings", about: street, value: id },
+      ...(trips.length > 0 ? [{ kind: "trips" as const, about: "all", value: id }] : []),
+    ],
   );
   for (const { about } of diaries) yield { type: "told", who: about };
 }

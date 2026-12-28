@@ -7,6 +7,7 @@ import { headsOf, leading } from "@/lib/tally";
 import type { Line, Seat, Verdict } from "@/lib/types";
 import type { Progress } from "./Meeting";
 import { type Card, Strings } from "./Strings";
+import { Trips } from "./Trips";
 
 type Props = {
   me: string;
@@ -21,7 +22,7 @@ const latest = (lines: Line[]) => new Map(lines.map((line) => [line.who, line]))
 
 /** The clock-out, as someone watches it: everyone around a pool, and what they want. */
 export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
-  const { seats, lines, decisions, isDeciding, bought, ending } = progress;
+  const { seats, lines, decisions, isDeciding, trips, bought, ending } = progress;
   // The companies race on for a moment after the count. The decision shows when they stop.
   const [hasStopped, setStopped] = useState(false);
   const verdict = hasStopped ? progress.verdict : undefined;
@@ -54,6 +55,7 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
       {verdict && !ending && (
         <Reason verdict={verdict} dollars={mine?.amounts[verdict.share.id] ?? 0} />
       )}
+      {(verdict || isOver) && <Trips trips={trips} me={me} />}
       {bought && (
         <div className="bought">
           <h2>{bought.share.name}</h2>
@@ -66,6 +68,9 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
             <p>The others bought it without you.</p>
           )}
           <a href={bought.url}>See the purchase on Stellar</a>
+          {bought.abroadUrl && bought.abroadUrl !== bought.url && (
+            <a href={bought.abroadUrl}>See the purchase with dollars from other chains</a>
+          )}
         </div>
       )}
       {(verdict || isOver) && mine?.ai && <p className="ai">Your agent ran on {mine.ai}.</p>}

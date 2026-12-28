@@ -369,7 +369,8 @@ footer { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify
 /* Every move between chains, for anyone to check. */
 .proofs-page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 140px 20px 88px; display: grid; gap: 28px; }
 .proofs-page > * { min-width: 0; }
-.proofs-page a { margin-right: 16px; }
+.proofs-page a { display: inline-block; margin-right: 16px; }
+.proofs-page summary { margin-top: 18px; width: fit-content; cursor: pointer; font-weight: 600; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 16px; margin: 0; }
 .totals div { padding: 22px; border-radius: 28px; background: var(--ink); color: var(--white); }
 .totals dd { margin: 0; color: var(--yellow); font: 500 clamp(28px, 4vw, 48px)/1.1 var(--display); overflow-wrap: anywhere; }

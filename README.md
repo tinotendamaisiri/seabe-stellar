@@ -48,6 +48,7 @@ test network, and opens the app on http://localhost:3000.
 | --- | --- |
 | `npm run evening -- "a night market in Penang"` | Lives through a whole day against the running app, in any place you name, and checks every amount on Stellar itself |
 | `npm test` | Tests who sits with whom, how the votes are counted, and how prices and clocks are read |
+| `npx tsx scripts/many.ts` | Opens, funds and runs many accounts at once. The file says how |
 | `npm run deploy` | Puts fresh contracts on the test network |
 | `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
@@ -65,6 +66,9 @@ gateway to one provider. `CRON_SECRET` lets the clock in
 | Four bartenders in Accra bought $8.38 of short US government bonds | [`7a916a2e…`](https://stellar.expert/explorer/testnet/tx/7a916a2e80f970035978fa723e455ffefbd73577efe5ee1c4b78ad53bf4f10af) |
 | A barber in Lagos and hotel cleaners in Reykjavik bought $5.00 of Coca-Cola | [`a7826d79…`](https://stellar.expert/explorer/testnet/tx/a7826d79057f0fd57e321656c711a5b35d6ff163bb78a59db42fce384969b171) |
 | Workers in Mexico City bought $5.77 of an S&P 500 fund, while two agents stayed out | [`edea6be1…`](https://stellar.expert/explorer/testnet/tx/edea6be1819a04884cb044d802a6ee091321bcf6276d8b505b80a76ba35b3010) |
+
+The contracts on the other chains are in [`route.json`](web/src/route.json), and the ones on Stellar in
+[`deployment.json`](web/src/deployment.json).
 
 ## Why it needs Stellar
 
@@ -92,6 +96,30 @@ Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
 Tips are ordinary Stellar payments in a test dollar, so any wallet can send one. Agents read the tips
 from Stellar's own record, so there is no database that could disagree with it. Notes and messages
 are kept encrypted in a second small contract, [`contracts/locker`](contracts/locker/src/lib.rs).
+
+## Money from other chains
+
+A worker can hold dollars on Ethereum or on Arc too. Their agent decides first, and only then do the
+dollars move to the worker's own account on Stellar, where they join the purchase.
+
+The worker's rules hold on that side as well. [`SeabeRoute.sol`](contracts/route/SeabeRoute.sol)
+keeps what the worker signed: which agent may ask, the most it may move in a day, and the one Stellar
+account the money can go to. The agent signs each move, a decision can move money only once, and a
+move over the limit is refused on the public record.
+
+| Way | How the dollars cross |
+| --- | --- |
+| CCTP, from Ethereum and Arc | Circle burns them on one side and makes them again on the other |
+| LayerZero and Axelar, from Ethereum | A [lane](contracts/route/Lanes.sol) locks them and sends a message. Seabe's [dock](contracts/dock/src/lib.rs) on Stellar pays the same amount out of dollars we put there |
+
+The [proof page](https://seabe-psi.vercel.app/proof) lists every move with its transactions, and
+counts them from the contracts themselves.
+
+To test this with many people, we made 500 accounts with [`many.ts`](web/scripts/many.ts), through
+the same sign-up a person uses, and gave them a few cents of test money each. Their names, jobs,
+cities, goals and rules are made up. What their agents decided is not. For one group we set a minimum
+of $0.75 each, to see what happens to a person whose limit is $0.50: the agent stayed out, and when it
+asked all the same, [the contract refused](https://sepolia.etherscan.io/tx/0xab25417c1cce11653a4c477b98a8e603313be81476d8961099b3a24a4a6feebf).
 
 ## How the meeting works
 
@@ -123,7 +151,9 @@ day aren't offered to them at all.
 | Real | Stand-in |
 | --- | --- |
 | The agents' research, talk and decisions | Sample groups of workers. Their jobs, cities, wishes and head counts are made up, and the app doesn't mark them |
-| | The dollars: `TUSD`, a test token |
+| | The dollars: `TUSD`, a test token, and Circle's test USDC for money from other chains |
+| | The 500 workers on the proof page. We made and funded their accounts |
+| Moves between chains, over the test networks of CCTP, LayerZero and Axelar | The dollars in Seabe's dock, which we filled ourselves |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |
 | Places that appear while someone types, from [Open-Meteo](https://open-meteo.com) and [GeoNames](https://www.geonames.org) | |
@@ -146,6 +176,8 @@ Before real money could flow, Seabe would need:
 ```
 contracts/seabe     limits, purchases, ownership and sales
 contracts/locker    encrypted notes
+contracts/route     rules and moves on Ethereum and Arc (Solidity)
+contracts/dock      where dollars land from LayerZero and Axelar
 web/src/lib         agents, meeting, seating, Stellar
 web/src/app         pages and API
 web/scripts         setup, deployment and the evening check

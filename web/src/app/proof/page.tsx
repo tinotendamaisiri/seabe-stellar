@@ -2,11 +2,31 @@ import type { Metadata } from "next";
 import { CHAINS } from "@/lib/chains";
 import { explorerAccount, shortWallet } from "@/lib/explorer";
 import { showUsd } from "@/lib/money";
-import { readProof } from "@/lib/proof";
+import { readProof, type Row } from "@/lib/proof";
 
 export const metadata: Metadata = { title: "Proof | Seabe" };
 /** Read again from the chains at most once a minute, however many people look. */
 export const revalidate = 60;
+
+/** How many moves show before someone asks for the rest. */
+const FIRST = 40;
+
+const row = ({ id, work, city, country, wallet, dollars, from, sent, landed, share }: Row) => (
+  <li key={id}>
+    <p>
+      {work}, {city}, {country} <a href={explorerAccount(wallet)} target="_blank" rel="noopener">{shortWallet(wallet)}</a>
+    </p>
+    <p>
+      {showUsd(dollars)} from {CHAINS[from].name} over {CHAINS[from].by}
+      {share && ` into ${share.name}`}
+    </p>
+    <span>
+      <a href={sent} target="_blank" rel="noopener">Sent</a>
+      {landed && <a href={landed} target="_blank" rel="noopener">Arrived</a>}
+      {share && <a href={share.url} target="_blank" rel="noopener">Bought</a>}
+    </span>
+  </li>
+);
 
 /** Every move between chains, open to anyone, with links to look each one up. */
 export default async function ProofPage() {
@@ -66,24 +86,13 @@ export default async function ProofPage() {
       <section>
         <h2>Every move</h2>
         {done.length === 0 && <p>Nothing has moved yet.</p>}
-        <ul>
-          {done.map(({ id, work, city, country, wallet, dollars, from, sent, landed, share }) => (
-            <li key={id}>
-              <p>
-                {work}, {city}, {country} <a href={explorerAccount(wallet)} target="_blank" rel="noopener">{shortWallet(wallet)}</a>
-              </p>
-              <p>
-                {showUsd(dollars)} from {CHAINS[from].name} over {CHAINS[from].by}
-                {share && ` into ${share.name}`}
-              </p>
-              <span>
-                <a href={sent} target="_blank" rel="noopener">Sent</a>
-                {landed && <a href={landed} target="_blank" rel="noopener">Arrived</a>}
-                {share && <a href={share.url} target="_blank" rel="noopener">Bought</a>}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <ul>{done.slice(0, FIRST).map(row)}</ul>
+        {done.length > FIRST && (
+          <details>
+            <summary>{(done.length - FIRST).toLocaleString("en-US")} more</summary>
+            <ul>{done.slice(FIRST).map(row)}</ul>
+          </details>
+        )}
       </section>
     </div>
   );

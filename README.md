@@ -117,7 +117,8 @@ proof" lists every move with its transactions, and counts them from the contract
 
 To test this with many people, we made 500 accounts with [`many.ts`](web/scripts/many.ts), through
 the same sign-up a person uses, and gave them a few cents of test money each. Their names, jobs,
-cities, goals and rules are made up. What their agents decided is not. For one group we set a minimum
+cities, goals and rules are made up. What their agents decided is not: over a few evenings 471 of the 500
+moved their money, and the rest kept it out or had too few others to buy with. For one group we set a minimum
 of $0.75 each, to see what happens to a person whose limit is $0.50: the agent stayed out, and when it
 asked all the same, [the contract refused](https://sepolia.etherscan.io/tx/0xab25417c1cce11653a4c477b98a8e603313be81476d8961099b3a24a4a6feebf).
 

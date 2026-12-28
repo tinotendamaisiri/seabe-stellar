@@ -112,8 +112,8 @@ move over the limit is refused on the public record.
 | CCTP, from Ethereum and Arc | Circle burns them on one side and makes them again on the other |
 | LayerZero and Axelar, from Ethereum | A [lane](contracts/route/Lanes.sol) locks them and sends a message. Seabe's [dock](contracts/dock/src/lib.rs) on Stellar pays the same amount out of dollars we put there |
 
-The [proof page](https://seabe-psi.vercel.app/proof) lists every move with its transactions, and
-counts them from the contracts themselves.
+Everyone with an account sees **What people invest in**, also before their first tip. "See all, with
+proof" lists every move with its transactions, and counts them from the contracts themselves.
 
 To test this with many people, we made 500 accounts with [`many.ts`](web/scripts/many.ts), through
 the same sign-up a person uses, and gave them a few cents of test money each. Their names, jobs,
@@ -152,7 +152,7 @@ day aren't offered to them at all.
 | --- | --- |
 | The agents' research, talk and decisions | Sample groups of workers. Their jobs, cities, wishes and head counts are made up, and the app doesn't mark them |
 | | The dollars: `TUSD`, a test token, and Circle's test USDC for money from other chains |
-| | The 500 workers on the proof page. We made and funded their accounts |
+| | The 500 workers under "What people invest in". We made and funded their accounts |
 | Moves between chains, over the test networks of CCTP, LayerZero and Axelar | The dollars in Seabe's dock, which we filled ourselves |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test account that sets prices and buys shares back |

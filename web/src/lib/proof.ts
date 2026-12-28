@@ -6,28 +6,7 @@ import { reader } from "./evm";
 import { recall, recallList } from "./locker";
 import { open, placeOf } from "./route";
 import { fromUnits } from "./terms";
-import type { MeetingView, Minutes, Trip } from "./types";
-
-/** One journey of someone's dollars, as judges can look it up. No names. */
-export type Row = {
-  id: string;
-  work: string;
-  city: string;
-  country: string;
-  wallet: string;
-  dollars: number;
-  from: ChainId;
-  sent: string;
-  landed?: string;
-  refused?: Trip["refused"];
-  share?: { name: string; dollars: number; url: string };
-};
-
-export type Proof = {
-  rows: Row[];
-  /** What Seabe's contracts themselves have on record, by chain. */
-  chains: { id: ChainId; name: string; by: string; url: string; moves: number; people: number; dollars: number }[];
-};
+import type { MeetingView, Minutes, Popularity, Proof, Row } from "./types";
 
 const MOVED = parseAbiItem(
   "event Moved(address indexed worker, bytes32 indexed decision, uint256 amount, string account)",
@@ -97,5 +76,19 @@ async function collectProof(): Promise<Proof> {
       };
     });
   });
-  return { rows: rows.reverse(), chains };
+  return { rows: rows.reverse(), chains, shares: popular(rows) };
+}
+
+/** The shares that people bought together, with the most wanted one first. */
+function popular(rows: Row[]): Popularity[] {
+  const found = new Map<string, Popularity & { wallets: Set<string> }>();
+  for (const { wallet, share } of rows) {
+    if (!share) continue;
+    const { name, dollars, url } = share;
+    const one = found.get(name) ?? { name, url, people: 0, dollars: 0, wallets: new Set<string>() };
+    found.set(name, { ...one, dollars: one.dollars + dollars, wallets: one.wallets.add(wallet) });
+  }
+  return [...found.values()]
+    .map(({ wallets, ...one }) => ({ ...one, people: wallets.size }))
+    .sort((a, b) => b.people - a.people);
 }

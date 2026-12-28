@@ -272,3 +272,28 @@ export type Action =
 
 /** An action ready to sign: one entry for each worker who has to approve it. */
 export type ToSign = { draft: string; entries: string[]; until: number };
+
+/** One journey of someone's dollars, as judges can look it up. No names. */
+export type Row = {
+  id: string;
+  work: string;
+  city: string;
+  country: string;
+  wallet: string;
+  dollars: number;
+  from: ChainId;
+  sent: string;
+  landed?: string;
+  refused?: Trip["refused"];
+  share?: { name: string; dollars: number; url: string };
+};
+
+export type Proof = {
+  rows: Row[];
+  /** What Seabe's contracts themselves have on record, by chain. */
+  chains: { id: ChainId; name: string; by: string; url: string; moves: number; people: number; dollars: number }[];
+  shares: Popularity[];
+};
+
+/** How many people own a share, and one purchase of it to look up. */
+export type Popularity = { name: string; people: number; dollars: number; url: string };

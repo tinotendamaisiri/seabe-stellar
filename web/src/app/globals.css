@@ -252,6 +252,9 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 .owned li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 14px; padding: 9px 0; }
 .owned li p { font: 500 18px var(--display); text-align: right; }
 .owned li button { justify-self: end; min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.popular ul { margin: 0; padding: 0; list-style: none; }
+.popular li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 9px 0; }
+.popular li p { font: 500 18px var(--display); }
 .owned li .proofs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; font: inherit; font-size: 14px; text-align: left; }
 .clock button, .money header button { min-height: 40px; padding: 8px 16px; font-size: 14px; }
 .evenings details { border-top: 1px solid var(--line); }

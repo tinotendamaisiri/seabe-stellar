@@ -42,7 +42,7 @@ export function Nav() {
         <nav className="sheet" id="menu" aria-label="Menu">
           <LogIn onClick={close} />
           <Link href="/#how" onClick={close}>How it works</Link>
-          <Link href="/proof" onClick={close}>Proof</Link>
+          {mine && <Link href="/proof" onClick={close}>What people invest in</Link>}
           <a href={explorerContract(deployment.seabe)}>The contract on Stellar</a>
           {/* Not a Link: on the login page itself only the part after the # changes. */}
           {mine && <a href="/login#new" onClick={close}>Log in on a new device</a>}

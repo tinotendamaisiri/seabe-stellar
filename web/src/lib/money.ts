@@ -25,3 +25,6 @@ export function showLocal(dollars: number, currency: string, rates: Record<strin
 
 export const showShares = (shares: number) =>
   shares.toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+export const countOf = (count: number, one: string, many: string) =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;

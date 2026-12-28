@@ -14,6 +14,7 @@ import { Countdown } from "./Countdown";
 import { Investments } from "./Investments";
 import { blank, fromMinutes, Meeting } from "./Meeting";
 import { MoneySide } from "./MoneySide";
+import { Popular } from "./Popular";
 import { RulesForm } from "./RulesForm";
 import { Scene } from "./Scene";
 import { Settings } from "./Settings";
@@ -186,6 +187,7 @@ export function Account({ address, site }: { address: string; site: string | nul
             </section>
           )}
         </MoneySide>
+        <Popular address={address} />
       </div>
 
       {isChanging && (

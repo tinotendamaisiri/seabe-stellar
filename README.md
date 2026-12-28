@@ -89,6 +89,11 @@ Here that is the contract, in [`contracts/seabe`](contracts/seabe/src/lib.rs):
   money. The server holds the half of the tips, a named company's vote and a banned company, whatever
   the AI writes. Banned kinds of business, such as tobacco, are for the agent to judge. The verdict
   shows each rule next to what happened. See [`rules.ts`](web/src/lib/rules.ts).
+- **Only the worker can send money out.** "Send my money out" pays any wallet on Stellar that takes USDC.
+  The worker signs the amount and the wallet on their own device, wherever the money is:
+  [`SeabeSend.sol`](contracts/route/SeabeSend.sol) takes it from Ethereum or Arc, and one Stellar transaction
+  the rest. We only hand it in and pay the network. It goes to a wallet, not to a bank. See
+  [`leaving.ts`](web/src/lib/leaving.ts).
 - **Agents can't do anything else.** They can't send money, sell, or raise a limit.
 - **The talk can't be rewritten.** The purchase carries the fingerprint of the meeting's minutes, and
   the page works it out again in your browser.
@@ -113,6 +118,11 @@ If the AI doesn't answer, the code takes the cheapest way that is in time, and t
 | --- | --- |
 | CCTP, from Ethereum and Arc | Circle burns them on one side and makes them again on the other |
 | LayerZero and Axelar, from Ethereum | A [lane](contracts/route/Lanes.sol) locks them and sends a message. Seabe's [dock](contracts/dock/src/lib.rs) on Stellar pays the same amount out of dollars we put there. On these two ways the worker relies on Seabe until the dollars arrive |
+
+**Fees are on record.** Each investment shows what the worker paid and what Seabe paid. The worker pays only
+what Circle takes on the way, about 0.01%. Seabe pays the networks and the message, and our stand-in broker
+asks nothing. Network costs are those of the test networks, counted at the price of ETH and XLM that day, so
+they would differ on the real ones.
 
 The worker's rules hold on that side as well. [`SeabeRoute.sol`](contracts/route/SeabeRoute.sol)
 keeps what the worker signed: which agent may ask, the most it may move in a day, and the one Stellar
@@ -142,10 +152,11 @@ may be spent. See [`meeting.ts`](web/src/lib/meeting.ts) and [`agent.ts`](web/sr
    personal. At the table that note is all it has, so it can't let private words slip. Then it
    prepares alone: what the broker sells, how a share did over the years, and the news. Nobody
    hears the others yet, so that the first voice doesn't set the tone for all.
-2. **Brainstorm.** They go around the table, up to three times, and stop when all agree or nobody moves.
+2. **Brainstorm.** Everyone answers what the others said, all at the same moment, up to twice. It ends
+   when all agree, when nobody moves, or after 30 seconds.
 3. **Decision.** All decide at the same moment, without seeing each other's answer. The share most
    people want wins, if the pool reaches the broker's smallest order of $5, and everyone who is in
-   puts their money into it. An agent that speaks for a group counts for everyone in it. Nobody is
+   puts their money into it. One that can't be reached in time is held to what it said last. An agent that speaks for a group counts for everyone in it. Nobody is
    asked again: the limits a worker signed are their yes. An agent can still keep its person's
    money out, or out of a share that person refuses to own.
 4. **Purchase**, signed by each agent that is in.
@@ -174,6 +185,7 @@ share is bought. In a real launch a licensed broker takes that place and holds t
 | Moves between chains, over the test networks of CCTP, LayerZero and Axelar | The dollars in Seabe's dock, which we filled ourselves |
 | Share names and prices from [xStocks](https://xstocks.fi). While a market is closed, the last price paid there, from [Yahoo Finance](https://finance.yahoo.com) | The shares: the contract records them, but nothing is bought on a stock exchange |
 | Payments, limits, signatures and ownership, on Stellar's test network | The broker: a test wallet of ours that passes on the prices, takes the money and buys shares back |
+| | The exchange when money is sent out: our broker swaps `TUSD` for Circle's test dollars, one for one, up to $10 a day for each person |
 | Places that appear while someone types, from [Open-Meteo](https://open-meteo.com) and [GeoNames](https://www.geonames.org) | |
 | Exchange rates, from [Exchange Rate API](https://www.exchangerate-api.com) | The card: "test card" payments come from a funded test account, also after a payment on Stripe's test page. It pays out in Circle's test dollars from a small stock of ours on Ethereum and Arc, or in `TUSD` when the tip is under a dollar or the stock is low |
 

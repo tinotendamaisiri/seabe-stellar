@@ -4,14 +4,18 @@ import type { Step } from "@/lib/types";
 import { follow, type Progress } from "./Meeting";
 
 /** How long a step stays before the next one, so that a person can read along. */
-function pause(step: Step): number {
-  if (step.type === "said") return Math.min(6500, 1800 + step.line.text.length * 22);
+function pause(step: Step, behind: number): number {
+  // Everyone speaks at once, so the more is still to come, the quicker it goes. All of it stays on the page.
+  if (step.type === "said") return Math.min(4500, 1200 + step.line.text.length * 14) / (1 + behind / 3);
   // The companies slow down and stop on this one, and then there is something to read.
   if (step.type === "buying") return 6000;
   return step.type === "decided" || step.type === "seated" ? 1200 : 0;
 }
 
-/** Plays a meeting at the pace of a reader, while the server is already further on. */
+/**
+ * Plays a meeting at the pace of a reader, while the server is already further
+ * on. When the agents are done, `goOn` hands their ticket back, and the money moves.
+ */
 export function useEvening() {
   const [progress, setProgress] = useState<Progress>();
   const meetings = useRef<Progress[]>([]);
@@ -22,15 +26,20 @@ export function useEvening() {
   }, []);
 
   const play = useCallback(
-    async (reply: Response) => {
+    async (reply: Response, goOn: (ticket: string) => Promise<Response>) => {
       const waiting: Step[] = [];
       let wake = () => {};
       let isDone = false;
       const reading = (async () => {
         try {
-          for await (const step of readSteps(reply)) {
-            waiting.push(step);
-            wake();
+          for (let next: Response | null = reply; next; ) {
+            const steps = readSteps(next);
+            next = null;
+            for await (const step of steps) {
+              if (step.type === "paused") next = await goOn(step.ticket);
+              waiting.push(step);
+              wake();
+            }
           }
         } finally {
           isDone = true;
@@ -43,7 +52,7 @@ export function useEvening() {
         const step = waiting.shift();
         if (step) {
           show(step);
-          await new Promise((done) => setTimeout(done, pause(step)));
+          await new Promise((done) => setTimeout(done, pause(step, waiting.length)));
         } else if (isDone) {
           return reading;
         } else {

@@ -93,6 +93,13 @@ export const TipBody = z.object({
   dollars: z.number().min(0.01).max(500),
 });
 
+export const SendBody = z.object({ to: address, dollars: z.number().min(0.01).max(1000).multipleOf(0.01) });
+export const LeaveBody = z.object({
+  ticket: z.string().max(20_000),
+  signature: z.string().max(200).optional(),
+  signatures: z.array(hex).max(4),
+});
+
 /** Runs a request and turns whatever goes wrong into a plain sentence. */
 export async function respond(run: () => Promise<unknown>): Promise<Response> {
   try {

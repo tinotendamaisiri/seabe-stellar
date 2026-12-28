@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { explorerAccount, shortWallet } from "@/lib/explorer";
+import { feesFor, inWords } from "@/lib/fees";
 import { showShares, showUsd } from "@/lib/money";
 import { headsOf, leading } from "@/lib/tally";
 import type { Line, Seat, Verdict } from "@/lib/types";
@@ -68,6 +69,7 @@ export function Scene({ me, progress, onLeave, isBusy, error }: Props) {
           ) : (
             <p>The others bought it without you.</p>
           )}
+          {part && <p className="fees">{inWords(feesFor(me, [{ bought, trips }]))}</p>}
           <a href={bought.url}>See the purchase on Stellar</a>
           {trips.some(({ who, landed }) => who === me && landed) && <Link href="/proof">See how your money got there</Link>}
           {bought.abroadUrl && bought.abroadUrl !== bought.url && (

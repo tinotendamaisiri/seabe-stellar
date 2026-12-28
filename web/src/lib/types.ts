@@ -131,6 +131,18 @@ export type Bought = {
   /** The purchase with dollars from other chains, which has a contract of its own. */
   abroadUrl?: string;
   parts: { who: string; name: string; amount: number; shares: number }[];
+  /** What Stellar charged for the purchase, in dollars. Seabe paid it. */
+  fee?: number;
+};
+
+/** What one journey cost, in dollars. Network costs are those of the test networks, at the price of the coin that day. */
+export type Fees = {
+  /** Taken out of the worker's own dollars on the way. */
+  taken: number;
+  /** What Seabe paid: to send them, for the message, and to receive them on Stellar. */
+  sending: number;
+  message: number;
+  receiving: number;
 };
 
 /** Someone's dollars on their way from another chain to their own account on Stellar. */
@@ -148,6 +160,7 @@ export type Trip = {
   landed?: string;
   /** The contract held them back: the agent asked for more than its person's rules leave. */
   refused?: { asked: number; left: number };
+  fees?: Fees;
   /** Not there in time for the purchase. The dollars wait for the next meeting. */
   isLate?: true;
 };
@@ -199,6 +212,8 @@ export type Step =
   | { type: "buying"; verdict: Verdict }
   /** Dollars left another chain, arrived on Stellar, or were held back. */
   | { type: "moved"; trip: Trip }
+  /** The agents are done. The money moves once the page hands this ticket back. */
+  | { type: "paused"; ticket: string }
   | { type: "bought"; bought: Bought }
   | { type: "nothing"; reason: string }
   | { type: "told"; who: string }
@@ -288,7 +303,8 @@ export type Row = {
   sent: string;
   landed?: string;
   refused?: Trip["refused"];
-  share?: { name: string; dollars: number; url: string };
+  fees?: Fees;
+  share?: { name: string; dollars: number; url: string; fee?: number };
 };
 
 export type Proof = {

@@ -19,10 +19,12 @@ import { lock, noteKey, unlock } from "./secrets";
  * - tips: a list for each worker of the tips that were paid out on another chain.
  * - paces: how many seconds the journeys to Stellar took, a list for each way.
  * - returns: a list for each day of the dollars on their way back, for the next tips.
+ * - outs: a list for each worker of what they sent to other wallets.
+ * - landings: a list for each day of the dollars that people are sending out from other chains.
  * - uses: what costs AI time and was done today, for each account, visitor and the whole site.
  */
 type NoteKind = "worker" | "diary" | "meeting" | "handover" | "login";
-type ListKind = "streets" | "street" | "meetings" | "uses" | "trips" | "tips" | "paces" | "returns";
+type ListKind = "streets" | "street" | "meetings" | "uses" | "trips" | "tips" | "paces" | "returns" | "outs" | "landings";
 type Entry<K> = { kind: K; about: string; value: unknown };
 
 const seal = <K extends string>(entries: Entry<K>[]) =>

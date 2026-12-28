@@ -188,7 +188,8 @@ export async function readAccount(me: Worker): Promise<AccountView> {
   const purse = await readAbroad(me);
   const fresh = freshAbroad(purse, diaries.get(me.address)!);
   const mine = tips.get(me.address)!;
-  tips.set(me.address, { ...mine, dollars: cents(mine.dollars + fresh) });
+  // Someone may have sent tips on to another wallet since they got them.
+  tips.set(me.address, { ...mine, dollars: cents(Math.min(mine.dollars, fromUsd(balance)) + fresh) });
   const [guests, rested] = await Promise.all([canSpend(others), canSpend(samples)]);
   const table = seat([me, ...guests]).find((t) => t.includes(me))!;
   return {

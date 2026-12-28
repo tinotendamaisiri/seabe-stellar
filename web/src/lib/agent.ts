@@ -141,7 +141,7 @@ How you behave:
 - Brainstorm with the others: bring ideas, ask, say openly what doesn't suit your person, offer something in between, and change your mind when someone has a better point for your person. A share that gets bought together can beat a perfect one that nobody else wants. Staying out is a good answer when nothing fits, but it is a choice with a price too: money that lies still loses value where prices rise. Weigh both for your person.
 - Say only facts and numbers you looked up tonight or that someone at the table looked up. If you don't know something, say so. Never promise that a price will go up.
 - Speak for ${worker.name} without telling their story. Don't guess what the money is for, and never say how much they have.
-- Speak professionally, as colleagues who build on each other's ideas: polite, plain words, no jargon, at most 45 words, no greetings. Start with what matters to the people you speak for, then one or two facts that decide it. Everyone can see the pool, so don't count it out loud. You talk to the other agents, never to ${worker.name}.`;
+- Speak professionally, as colleagues who build on each other's ideas: polite, plain words, no jargon, at most 35 words, no greetings. Start with what matters to the people you speak for, then one or two facts that decide it. Everyone can see the pool, so don't count it out loud. You talk to the other agents, never to ${worker.name}.`;
 }
 
 const transcript = (lines: Line[]) =>
@@ -233,8 +233,8 @@ export async function open(brief: Brief, table: Table): Promise<Line> {
       "use, love, believe in or see people around them buy, and which company in the world stands " +
       `behind that. If ${name} needs the money soon or can't bear a loss, look for something steady ` +
       "instead, such as a fund of short government bonds, or say that they should stay out. Then use " +
-      "find_share to see whether the broker sells it and how it did, good and bad, and read_news once " +
-      "for what is happening to it now. Then answer with what you will say first: your idea, why, " +
+      "find_share to see whether the broker sells it and how it did, good and bad, and in the same step " +
+      "read_news for what is happening to it now. Then answer with what you will say first: your idea, why, " +
       "and what you found out.",
   });
   return toLine(brief, reply);
@@ -246,14 +246,28 @@ export async function speak(brief: Brief, table: Table, lines: Line[]): Promise<
     schema: Turn,
     system: character(brief, table, "the table"),
     tools: [findShare, readNews],
+    lookups: 1,
     prompt:
       `At the table:\n${around(brief, table)}\n\n<said_so_far>\n${transcript(lines)}\n</said_so_far>\n\n` +
-      `It is your turn. Answer what was said, by name. Stand up for ${brief.worker.name}, and look for ` +
+      `Everyone has spoken, and now all answer at the same moment. Answer what was said, by name. Stand up for ${brief.worker.name}, and look for ` +
       `something enough people can live with to reach ${showUsd(table.minimum)} together. If you doubt ` +
       "a claim, or have a new idea, look it up first. Don't repeat yourself: if your mind is made " +
       "up, say so in one sentence.",
   });
   return toLine(brief, reply);
+}
+
+/** What an agent last stood for, for when it can't be reached at the end. Its person's rules still hold. */
+export async function lastWord({ worker }: Brief, lines: Line[]): Promise<Decision | null> {
+  const stand = lines.findLast(({ who }) => who === worker.address);
+  if (!stand?.backs || stand.upTo <= 0) return null;
+  const { id } = stand.backs;
+  const banned = await sharesNamed(worker.rules ? bannedIn(worker.rules) : []);
+  if (banned.some((share) => share.id === id)) return null;
+  return {
+    ...{ who: worker.address, name: worker.name, vote: id, amounts: { [id]: stand.upTo } },
+    why: "I stand by what I said at the table.",
+  };
 }
 
 /**

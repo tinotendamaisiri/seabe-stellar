@@ -17,6 +17,7 @@ import { MoneySide } from "./MoneySide";
 import { Popular } from "./Popular";
 import { RulesForm } from "./RulesForm";
 import { Scene } from "./Scene";
+import { SendMoney } from "./SendMoney";
 import { Settings } from "./Settings";
 import { TipCode } from "./TipCode";
 import { useTask } from "./useTask";
@@ -67,13 +68,13 @@ export function Account({ address, site }: { address: string; site: string | nul
         const now = await look();
         setView(now);
         if (now.me.tips > 0 && now.company.length < LIVELY) await bringSamples(now, job);
-        await play(
-          await fetch(`/api/accounts/${address}/day`, {
-            method: "POST",
+        const send = (method: string, body: object) =>
+          fetch(`/api/accounts/${address}/day`, {
+            method,
             headers: { "content-type": "application/json", ...proofFor(address) },
-            body: JSON.stringify({ job }),
-          }),
-        );
+            body: JSON.stringify(body),
+          });
+        await play(await send("POST", { job }), (ticket) => send("PUT", { ticket }));
         await refresh();
       });
     },
@@ -171,6 +172,7 @@ export function Account({ address, site }: { address: string; site: string | nul
         </section>
         <MoneySide>
           <Balance view={view} />
+          <SendMoney address={address} balance={view.balance} onChange={refresh} />
           <Investments me={me} meetings={meetings} onChange={refresh} />
           {meetings.length > 0 && (
             <section className="evenings">

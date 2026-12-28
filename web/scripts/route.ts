@@ -3,6 +3,10 @@
  * On Ethereum it puts up our lanes for LayerZero and Axelar too, once scripts/dock.ts has run.
  *
  *   npx tsx scripts/route.ts sepolia arc
+ *
+ * With --send it only puts up the contract that sends people's money out:
+ *
+ *   npx tsx scripts/route.ts --send sepolia arc
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -24,6 +28,8 @@ type Saved = {
   contracts: Partial<Record<ChainId, Placed>>;
   lanes: Partial<Record<Lane, Address>>;
   earlier: Earlier[];
+  /** Sends someone's own dollars to a wallet that they name. */
+  senders: Partial<Record<ChainId, Address>>;
 };
 const file = "src/route.json";
 const saved: Saved = JSON.parse(readFileSync(file, "utf8"));
@@ -65,7 +71,16 @@ async function openLane(id: ChainId, lane: Lane, address: Address, route: Addres
   await nameLane(lane, address);
 }
 
-for (const id of process.argv.slice(2) as ChainId[]) {
+const isSend = process.argv.includes("--send");
+for (const id of process.argv.slice(2).filter((arg) => arg !== "--send") as ChainId[]) {
+  if (isSend) {
+    const args = [CHAINS[id].usdc, MESSENGER, toHex(StrKey.decodeContract(FORWARDER))];
+    const { address } = await put(id, compile("SeabeSend.sol", "SeabeSend"), args);
+    saved.senders = { ...saved.senders, [id]: address };
+    write();
+    console.log(id, address);
+    continue;
+  }
   const carriers: Address[] = [];
   for (const way of WAYS_FROM[id]) carriers.push(way === "cctp" ? MESSENGER : await putLane(id, way));
   const placed = await put(id, { abi, bytecode }, [CHAINS[id].usdc, carriers, toHex(StrKey.decodeContract(FORWARDER))]);

@@ -33,6 +33,8 @@ type Question<S extends z.ZodType> = {
   system: string;
   prompt: string;
   tools?: Tool[];
+  /** Rounds of looking things up before it has to answer. */
+  lookups?: number;
   /** The AI to ask, or else the usual one. */
   model?: string;
 };
@@ -40,8 +42,14 @@ type Question<S extends z.ZodType> = {
 /** `model` is the AI that really answered. */
 type Answer<S extends z.ZodType> = { value: z.infer<S>; sources: Source[]; model: string };
 
-/** Rounds of looking things up before it has to answer. */
-const MAX_LOOKUPS = 5;
+/** The usual number of rounds for looking things up. */
+const LOOKUPS = 2;
+/**
+ * The others wait while one thinks, so it shouldn't brood over a remark. Not
+ * every AI lets us ask for that. One that doesn't is remembered here.
+ */
+const BRIEFLY = { output_config: { effort: "low" } } as const;
+const unhurried = new Set<string>();
 /** Tries after that, if its answer doesn't fit. */
 const MAX_REPAIRS = 2;
 const ANSWER = "answer";
@@ -70,7 +78,7 @@ async function askOne<S extends z.ZodType>(
   question: Question<S>,
   model: string,
 ): Promise<Answer<S>> {
-  const { schema, system, prompt, tools = [] } = question;
+  const { schema, system, prompt, tools = [], lookups: rounds = LOOKUPS } = question;
   const { client, extra } = await connect();
   const sources = new Map<string, Source>();
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: prompt }];
@@ -89,15 +97,22 @@ async function askOne<S extends z.ZodType>(
     input_schema: z.toJSONSchema(schema, { target: "draft-7" }) as Anthropic.Tool.InputSchema,
   };
 
-  for (let turn = 0; turn <= MAX_LOOKUPS + MAX_REPAIRS; turn++) {
-    const reply = await client.messages.create({
+  for (let turn = 0; turn <= rounds + MAX_REPAIRS; turn++) {
+    const body = {
       ...extra,
       model,
       max_tokens: 6000,
       system: `${system}\n\nAlways finish by calling the tool "${ANSWER}". Nobody reads any other text.`,
       messages,
-      tools: turn < MAX_LOOKUPS ? [...lookups, answering] : [answering],
-    });
+      tools: turn < rounds ? [...lookups, answering] : [answering],
+    };
+    const reply = await client.messages
+      .create(unhurried.has(model) ? body : { ...body, ...BRIEFLY })
+      .catch((error: { status?: number }) => {
+        if (error.status !== 400 || unhurried.has(model)) throw error;
+        unhurried.add(model);
+        return client.messages.create(body);
+      });
     const calls = reply.content.filter((block) => block.type === "tool_use");
     const final = calls.find((call) => call.name === ANSWER);
     const answered = final && schema.safeParse(final.input);

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CHAINS, WAYS } from "@/lib/chains";
 import { call } from "@/lib/device";
 import { explorerAccount, shortWallet } from "@/lib/explorer";
+import { showTiny } from "@/lib/fees";
 import { countOf, showUsd } from "@/lib/money";
 import type { Proof, Row } from "@/lib/types";
 import { useMine } from "./useMine";
@@ -12,7 +13,7 @@ import { useMine } from "./useMine";
 /** How many moves show before someone asks for the rest. */
 const FIRST = 40;
 
-const row = ({ id, work, city, country, wallet, dollars, from, way, why, sent, landed, share }: Row) => (
+const row = ({ id, work, city, country, wallet, dollars, from, way, why, sent, landed, share, fees }: Row) => (
   <li key={id}>
     <p>
       {work}, {city}, {country} <a href={explorerAccount(wallet)} target="_blank" rel="noopener">{shortWallet(wallet)}</a>
@@ -26,6 +27,13 @@ const row = ({ id, work, city, country, wallet, dollars, from, way, why, sent, l
       {landed && <a href={landed} target="_blank" rel="noopener">Arrived</a>}
       {share && <a href={share.url} target="_blank" rel="noopener">Bought</a>}
     </span>
+    {fees && (
+      <small>
+        Fees: {showTiny(fees.taken)} from the person. Seabe paid {showTiny(fees.sending)} to send,{" "}
+        {showTiny(fees.message)} for the message, {showTiny(fees.receiving)} to receive
+        {share?.fee !== undefined && `, ${showTiny(share.fee)} to buy`}.
+      </small>
+    )}
     {why && <blockquote>Why {WAYS[way]}: {why}</blockquote>}
   </li>
 );

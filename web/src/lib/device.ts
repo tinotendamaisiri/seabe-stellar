@@ -3,6 +3,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { approve } from "./approve";
 import { ACCOUNTS, MINE } from "./mine";
+import { approveLeaving, type Leaving, type Left } from "./leaving";
 import { ethereumKey, signAbroad, type Terms } from "./terms";
 import type { Action, ToSign } from "./types";
 
@@ -113,6 +114,15 @@ export async function openAbroad(address: string, limits: { dailyMax: number; ke
   if (Object.keys(terms.next).length === 0) return;
   const abroad = await signAbroad(key, limits.dailyMax, terms);
   await act({ kind: "abroad", address, ...limits, abroad });
+}
+
+/** Sends someone's own money to another wallet. This device signs it, and nobody else can. */
+export async function sendOut(address: string, to: string, dollars: number): Promise<Left> {
+  const key = keyOf(address);
+  const path = `accounts/${address}/send`;
+  const leaving = await call<Leaving>(path, "POST", { to, dollars }, address);
+  const signed = await approveLeaving(key, { to, dollars }, leaving);
+  return call<Left>(path, "PUT", { ticket: leaving.ticket, ...signed }, address);
 }
 
 export const newKeys = (count: number) => {

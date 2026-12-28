@@ -1,6 +1,7 @@
 "use client";
 
 import { act } from "@/lib/device";
+import { feesFor, inWords } from "@/lib/fees";
 import { showShares, showUsd } from "@/lib/money";
 import type { Holding, MeetingView, Minutes, WorkerView } from "@/lib/types";
 import { useTask } from "./useTask";
@@ -16,6 +17,10 @@ const proofsOf = (meetings: MeetingView[], address: string, { share: { id }, isA
         )
       : [],
   );
+
+/** The purchases of this share, each counted once if it was made with tips from here and from abroad. */
+const eveningsOf = (meetings: MeetingView[], { share: { id }, isAbroad }: Holding) =>
+  meetings.filter(({ bought }) => bought?.share.id === id && Boolean(bought.abroadUrl) === Boolean(isAbroad));
 
 /** The shares someone owns through their tips, each with its proof. */
 export function Investments({ me, meetings, onChange }: Props) {
@@ -48,6 +53,9 @@ export function Investments({ me, meetings, onChange }: Props) {
               >
                 Sell
               </button>
+              <small className="fees">
+                {inWords(feesFor(address, eveningsOf(meetings, holding)))}
+              </small>
               {proofs.length > 0 && (
                 <p className="proofs">
                   {proofs.map(({ url, at }) => (

@@ -3,6 +3,7 @@ import { type Abi, type Address, parseEventLogs } from "viem";
 import route from "../route.json";
 import { type ChainId, CHAINS, type WayId, WAYS_FROM } from "./chains";
 import { reader } from "./evm";
+import { feeEach } from "./fees";
 import { recall, recallList } from "./locker";
 import { open } from "./route";
 import { fromUnits } from "./terms";
@@ -95,7 +96,7 @@ function rowsOf(meeting: MeetingView | null): Row[] {
     return {
       ...trip,
       ...{ id: `${id}:${who}:${trip.from}`, work, city: place.city, country: place.country, wallet: who },
-      ...(bought && part && { share: { name: bought.share.name, dollars: part.amount, url: bought.abroadUrl ?? bought.url } }),
+      ...(bought && part && { share: { name: bought.share.name, dollars: part.amount, url: bought.abroadUrl ?? bought.url, fee: feeEach(bought) } }),
     };
   });
 }

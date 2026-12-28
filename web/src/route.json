@@ -370,5 +370,9 @@
       "stateMutability": "view",
       "type": "function"
     }
-  ]
+  ],
+  "senders": {
+    "sepolia": "0x9ac63f08dcc4e80743e276733b6993f69ce78a63",
+    "arc": "0x0b25b49090c9a9a5b5f0bf6ecaa5caae867c75f7"
+  }
 }

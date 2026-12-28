@@ -4,8 +4,10 @@ import {
   BASE_FEE,
   contract,
   Keypair,
+  type FeeBumpTransaction,
   Operation,
   rpc,
+  type Transaction,
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -175,18 +177,31 @@ export const send = (role: Role, operations: Approved[], isContractCall = false)
     const built = builder.build();
     const tx = isContractCall ? await whenFree(() => server.prepareTransaction(built)) : built;
     tx.sign(courier, key);
-    const sent = await server.sendTransaction(tx);
-    if (sent.status !== "PENDING") {
-      throw new Error(`${sent.status} ${sent.errorResult?.result.type ?? ""} ${sent.hash}`);
-    }
-    const done = await server.pollTransaction(sent.hash, { attempts: 30 });
-    if (done.status !== "SUCCESS") {
-      // It was worked out before someone else's call landed, such as another sign-up. A failed
-      // one changes nothing, so it is worked out again. A real refusal shows up while doing that.
-      const again = isContractCall && done.status === "FAILED" ? "TRY_AGAIN: " : "";
-      throw new Error(`${again}Transaction ${sent.hash} ended as ${done.status}`);
-    }
-    return { hash: sent.hash, value: done.returnValue };
+    return deliver(tx, isContractCall);
+  });
+
+async function deliver(tx: Transaction | FeeBumpTransaction, isContractCall = false) {
+  const sent = await server.sendTransaction(tx);
+  if (sent.status !== "PENDING") {
+    throw new Error(`${sent.status} ${sent.errorResult?.result.type ?? ""} ${sent.hash}`);
+  }
+  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
+  if (done.status !== "SUCCESS") {
+    // It was worked out before someone else's call landed, such as another sign-up. A failed
+    // one changes nothing, so it is worked out again. A real refusal shows up while doing that.
+    const again = isContractCall && done.status === "FAILED" ? "TRY_AGAIN: " : "";
+    throw new Error(`${again}Transaction ${sent.hash} ended as ${done.status}`);
+  }
+  return { hash: sent.hash, value: done.returnValue, lumens: Number(done.resultXdr.feeCharged) / 1e7 };
+}
+
+/** Hands in a transaction that somebody else signed, and pays the network fee for it. */
+export const handIn = (signed: Transaction): Promise<{ hash: string }> =>
+  withCourier(async (courier) => {
+    await accountOf(courier);
+    const tx = TransactionBuilder.buildFeeBumpTransaction(courier, String(Number(BASE_FEE) * 20), signed, NETWORK);
+    tx.sign(courier);
+    return deliver(tx);
   });
 
 /** The call and what everyone in it has to sign, before anyone has. */
@@ -221,7 +236,7 @@ export function write(
   method: string,
   args: Args,
   signers: Keypair[] = [],
-): Promise<{ hash: string; value?: xdr.ScVal }> {
+): Promise<{ hash: string; value?: xdr.ScVal; lumens: number }> {
   return retrying(async () => {
     const { func, entries } = await unsigned(role, contractId, method, args);
     const until = (await server.getLatestLedger()).sequence + VALID_LEDGERS;

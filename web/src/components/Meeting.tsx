@@ -93,6 +93,7 @@ export function follow(meetings: Progress[], step: Step): Progress[] {
       return change({ ending: step.reason, speaking: new Set(), isDeciding: false });
     case "buying":
       return change({ verdict: step.verdict });
+    case "paused":
     case "told":
       return meetings;
   }

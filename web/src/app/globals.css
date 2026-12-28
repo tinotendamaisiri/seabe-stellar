@@ -248,6 +248,10 @@ details > summary { cursor: pointer; font-weight: 500; padding: 14px 0; }
 .countdown { font: 500 28px/1.1 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .around { font-size: 15px; color: var(--quiet); animation: arrive 0.6s ease; }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+.send { display: grid; gap: 12px; justify-items: start; min-width: 0; }
+.send p { overflow-wrap: anywhere; }
+.send .row button { max-width: 100%; }
+.owned li .fees { grid-column: 1 / -1; }
 .owned, .evenings { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .owned li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 14px; padding: 9px 0; }
 .owned li p { font: 500 18px var(--display); text-align: right; }

@@ -1,10 +1,11 @@
 import type { Hex } from "viem";
 import { pickWay } from "./agent";
 import { type ChainId, CHAINS, type WayId } from "./chains";
+import { inDollars } from "./lumens";
 import { explorerAt, explorerTx } from "./explorer";
 import { recallList, save } from "./locker";
 import { type Abroad, legs } from "./purse";
-import { docked, enforce, land, ledgerNow, moveFor, open, rulesOn, vouched } from "./route";
+import { docked, enforce, keptBy, land, ledgerNow, moveFor, open, rulesOn, vouched } from "./route";
 import { signedFor } from "./terms";
 import type { Trip } from "./types";
 import { waysNow } from "./ways";
@@ -29,9 +30,10 @@ export const settleIn = async (worker: Worker, chains: ChainId[] = open): Promis
 };
 
 /** The network can drop a transaction when it is busy. Circle takes each message once, so trying again is safe. */
-async function landSurely(id: ChainId, hash: Hex, seconds: number): Promise<string> {
+export async function landSurely(id: ChainId, hash: Hex, seconds: number) {
   const message = await vouched(CHAINS[id].domain, hash, seconds);
-  return land(message).catch(() => land(message));
+  const landed = await land(message).catch(() => land(message));
+  return { ...landed, taken: keptBy(message) };
 }
 
 type Leg = { id: ChainId; way: WayId; dollars: number; why?: string };
@@ -39,14 +41,14 @@ type Leg = { id: ChainId; way: WayId; dollars: number; why?: string };
 /** Has the agent ask for dollars on one chain. The contract there decides. */
 async function depart(worker: Worker, { id, way, dollars, why }: Leg, decision: Hex) {
   await obey(id, worker);
-  const { hash, refused } = await moveFor({ id, way }, worker.abroad!.address, worker.address, dollars, decision);
+  const { hash, refused, cost } = await moveFor({ id, way }, worker.abroad!.address, worker.address, dollars, decision);
   const trip: Trip = {
     ...{ who: worker.address, name: worker.name, from: id, way, dollars },
     ...(why && { why }),
     sent: explorerAt(id, hash),
     ...(refused && { refused }),
   };
-  return { trip, hash };
+  return { trip, hash, cost };
 }
 
 /**
@@ -68,16 +70,24 @@ export async function* bringAll(travellers: Traveller[], decision: Hex, end: num
       const ways = await waysNow(id, part, worker.address);
       const choice = await pickWay({ worker, ran }, { dollars: part, ways, secondsLeft: secondsLeft() });
       const since = await ledgerNow();
-      const { trip, hash } = await depart(worker, { id, dollars: part, ...choice }, decision);
+      const { trip, hash, cost } = await depart(worker, { id, dollars: part, ...choice }, decision);
       const left = Date.now();
       tell(trip);
       if (trip.refused) return;
       const { way } = choice;
       try {
         await save([], [{ kind: "trips", about: worker.address, value: { from: id, way, hash } satisfies Sent }]);
+        // LayerZero and Axelar are paid for the message, and deliver it themselves.
         const landed =
-          way === "cctp" ? await landSurely(id, hash, secondsLeft()) : await docked(worker.address, since, secondsLeft());
-        tell({ ...trip, landed: explorerTx(landed) });
+          way === "cctp"
+            ? await landSurely(id, hash, secondsLeft())
+            : { hash: await docked(worker.address, since, secondsLeft()), taken: 0, lumens: 0 };
+        const [receiving, message] = [await inDollars(landed.lumens), ways.find((one) => one.way === way)?.message];
+        const fees =
+          cost !== undefined && receiving !== undefined && typeof message === "number"
+            ? { taken: landed.taken, sending: cost, message, receiving }
+            : undefined;
+        tell({ ...trip, landed: explorerTx(landed.hash), ...(fees && { fees }) });
         // Later agents look at how long it took.
         await save([], [{ kind: "paces", about: way, value: Math.round((Date.now() - left) / 1000) }]).catch(console.error);
       } catch (error) {

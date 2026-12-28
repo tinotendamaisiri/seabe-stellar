@@ -8,6 +8,7 @@ import { type ChainId, CHAINS, STELLAR_MESSENGER, TRANSMITTER } from "./chains";
 import { relayer } from "./evm";
 import { explorerAt, explorerTx } from "./explorer";
 import { settleIn } from "./journey";
+import { landAgain } from "./leave";
 import { dayName, recallList, save } from "./locker";
 import { fromUsd, usd } from "./money";
 import { server } from "./network";
@@ -93,6 +94,8 @@ export async function refill(): Promise<void> {
   // One that a server didn't finish last time. Circle lets it arrive only once.
   const last = (await recallList<string>("returns", today)).at(-1);
   if (last) await comeBack(last, 1).catch(() => {});
+
+  await landAgain().catch(console.error);
 
   for (const lane of Object.values(route.lanes) as Address[]) {
     const locked = await dollarsOn("sepolia", lane);

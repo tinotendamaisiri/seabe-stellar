@@ -1,10 +1,11 @@
 import { Address as Account, nativeToScVal } from "@stellar/stellar-sdk";
-import { type Abi, type Address, BaseError, ContractFunctionRevertedError, erc20Abi, type Hex, parseAbi } from "viem";
+import { type Abi, type Address, BaseError, ContractFunctionRevertedError, erc20Abi, formatEther, type Hex, parseAbi, slice } from "viem";
 import deployment from "../deployment.json";
 import route from "../route.json";
 import { write } from "./chain";
 import { type ChainId, CHAINS, FORWARDER, type WayId, WAYS_FROM } from "./chains";
 import { evmAgent, feesOn, known, reader, relayer, sender } from "./evm";
+import { coinPrice } from "./market";
 import { server } from "./network";
 import { fromUnits, type Signed, signMove, type Terms, toUnits } from "./terms";
 
@@ -131,7 +132,8 @@ export const termsFor = async (account: string, worker: Address): Promise<Terms>
 /** Gas for a move that the contract will refuse, which can't be worked out beforehand. */
 const REFUSED_GAS = 200_000n;
 
-export type Attempt = { hash: Hex; refused?: { asked: number; left: number } };
+/** `cost` is what the sending chain charged, in dollars. Seabe pays that. */
+export type Attempt = { hash: Hex; cost?: number; refused?: { asked: number; left: number } };
 
 /**
  * The agent moves dollars for a decision. If the worker's rules forbid it, it is
@@ -153,9 +155,11 @@ export async function moveFor(
   for (let tries = 1; ; tries++) {
     try {
       const hash = await pay(id, call);
-      const { status } = await settled(id, hash);
+      const { status, gasUsed, effectiveGasPrice } = await settled(id, hash);
       if (status !== "success") throw new Error(`${id}: ${hash} failed`);
-      return { hash };
+      // On Arc the network itself is paid in dollars.
+      const coin = id === "arc" ? 1 : await coinPrice("ETH").catch(() => undefined);
+      return { hash, ...(coin && { cost: Number(formatEther(gasUsed * effectiveGasPrice)) * coin }) };
     } catch (error) {
       const reverted = error instanceof BaseError && error.walk((e) => e instanceof ContractFunctionRevertedError);
       const { data, reason = "" } = (reverted || {}) as Partial<ContractFunctionRevertedError>;
@@ -205,12 +209,15 @@ export async function docked(account: string, since: number, seconds: number): P
   throw new Error(`Nothing has landed for ${account} yet`);
 }
 
+/** Where Circle's message says how much it kept, after a header and five fields before it. */
+const KEPT_AT = 148 + 4 + 5 * 32;
+export const keptBy = ({ message }: Pick<Vouched, "message">): number => fromUnits(BigInt(slice(message, KEPT_AT, KEPT_AT + 32)));
+
 /** Makes the dollars again on Stellar, in the worker's own account. */
-export async function land({ message, attestation }: Vouched): Promise<string> {
+export async function land({ message, attestation }: Vouched): Promise<{ hash: string; lumens: number }> {
   const bytes = (hex: Hex) => Buffer.from(hex.slice(2), "hex");
-  const { hash } = await write("agent", FORWARDER, "mint_and_forward", {
+  return write("agent", FORWARDER, "mint_and_forward", {
     message: bytes(message),
     attestation: bytes(attestation),
   });
-  return hash;
 }

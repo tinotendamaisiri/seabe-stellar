@@ -19,7 +19,7 @@ type Props = {
   takesCards: boolean;
 };
 
-/** The client's side. No account, app or wallet: they pay by card, and the worker has it. */
+/** The client's side. No account, app or wallet: they pay with Apple Pay or a card, and the worker has it. */
 export function TipForm({ worker, team, currency, rates, street, takesCards }: Props) {
   const [money, setMoney] = useState(rates[currency] ? currency : "USD");
   const rate = rates[money] ?? 1;
@@ -132,7 +132,7 @@ export function TipForm({ worker, team, currency, rates, street, takesCards }: P
           </label>
         )}
         <button disabled={busy !== null || !(dollars >= 0.01)}>
-          {busy ?? `Pay ${show(amount)} by ${takesCards ? "card or Apple Pay" : "test card"}`}
+          {busy ?? `Pay ${show(amount)} by ${takesCards ? "Apple Pay or card" : "test card"}`}
         </button>
         {money !== "USD" && (
           <p>

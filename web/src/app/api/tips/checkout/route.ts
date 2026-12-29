@@ -4,7 +4,7 @@ import { BadRequest } from "@/lib/errors";
 import { respond, TipBody } from "@/lib/requests";
 import { readWorkers } from "@/lib/workers";
 
-/** Opens the page where a client pays by card or Apple Pay. */
+/** Opens the page where a client pays with Apple Pay or a card. */
 export const POST = (request: Request) =>
   respond(async () => {
     const { workers, dollars } = TipBody.parse(await request.json());

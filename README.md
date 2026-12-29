@@ -19,8 +19,8 @@ worker decides how far their agent may go to meet others.
 *Seabe* is Setswana for a part, or a contribution.
 
 **Try it:** https://seabe-psi.vercel.app. Create your tipping account: what you do, where you work
-and what you're investing for. You get a code and a link for your clients. They open it and pay by
-card, with no account, app or wallet. A countdown runs to the end of your shift. Tip yourself, then
+and what you're investing for. You get a code and a link for your clients. They open it and pay with
+Apple Pay, or by card, with no account or app. A countdown runs to the end of your shift. Tip yourself, then
 wait for it or press "Clock out now". You watch the agents meet, and your
 tips go into the share most people want that day. Press your balance to see the tips behind it, by job. "Proof on Stellar" under each
 investment opens the purchase in a public explorer.
@@ -58,7 +58,7 @@ test network, and opens the app on http://localhost:3000.
 | `cargo test`, in the main folder | Tests the contracts (needs Rust) |
 
 Optional settings: `STRIPE_TEST_KEY`, a secret test key from [Stripe](https://stripe.com), lets
-clients pay on Stripe's test page, by card or Apple Pay. `SEABE_MODEL` picks another model. `SEABE_PROVIDER` keeps the
+clients pay on Stripe's test page, with Apple Pay or a card. `SEABE_MODEL` picks another model. `SEABE_PROVIDER` keeps the
 gateway to one provider. `CRON_SECRET` lets the clock in
 `web/vercel.json` end the day on every street each evening, without anyone pressing the button.
 
